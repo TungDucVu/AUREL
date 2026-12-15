@@ -1,23 +1,39 @@
 import type { Metadata, Viewport } from 'next';
+import { Inter, Playfair_Display } from 'next/font/google';
+import { QueryProvider } from '@/components/QueryProvider';
+import { AppShell } from '@/components/AppShell';
 import './globals.css';
 
+const playfairDisplay = Playfair_Display({
+  subsets: ['latin', 'vietnamese'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-serif',
+  display: 'swap',
+});
+
+const inter = Inter({
+  subsets: ['latin', 'vietnamese'],
+  weight: ['300', '400', '500', '600', '700'],
+  variable: '--font-sans',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
-  title: 'FORMA - Intelligence Behind Your Transformation',
-  description: 'AI-Powered Fitness & Nutrition Mobile Experience',
+  title: 'AUREL — Discipline, beautifully rewarded.',
+  description:
+    'Earn through discipline. Spend on your taste. Build your collection.',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'FORMA AI',
+    title: 'AUREL',
   },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
-  themeColor: '#070A11',
+  themeColor: '#140E0B',
 };
 
 export default function RootLayout({
@@ -26,11 +42,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="vi" className="dark">
-      <body className="min-h-screen-ios bg-brand-dark text-gray-100 flex flex-col justify-between">
-        {children}
+    <html lang="en" className={`dark ${playfairDisplay.variable} ${inter.variable}`}>
+      <body className="min-h-screen-ios bg-aurel-bg text-aurel-ink font-sans antialiased">
+        <QueryProvider>
+          <AppShell>{children}</AppShell>
+        </QueryProvider>
       </body>
     </html>
   );
 }
-

@@ -1,123 +1,82 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { WheelPicker } from './WheelPicker';
-import { 
-  Sparkles, 
-  ArrowRight, 
-  ArrowLeft, 
-  Dumbbell, 
-  Flame, 
-  Scale, 
-  Trophy, 
-  Check, 
-  Zap, 
-  ShieldAlert, 
-  Heart, 
-  Bot, 
-  Smile, 
-  Activity,
-  CheckCircle2
-} from 'lucide-react';
-
-export interface OnboardingData {
-  petName: string;
-  petSpecies: 'drago' | 'cyberbot' | 'titan';
-  gender: 'Nam' | 'Nữ';
-  age: number;
-  height_cm: number;
-  weight_kg: number;
-  primary_goal: 'bulk' | 'cut' | 'recomp' | 'strength';
-  workout_days_per_week: number;
-  calculatedBmr?: number;
-  calculatedTdee?: number;
-}
+import { ArrowRight, ArrowLeft, Check, Globe, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { completeOnboardingAction } from '@/app/actions/onboarding';
+import type { IntakeCompletionPayload } from '@/lib/store';
 
 interface OnboardingModalProps {
   isOpen: boolean;
-  onComplete: (data: OnboardingData) => void;
+  initialName?: string;
+  initialTimezone?: string;
+  onClose?: () => void;
+  onComplete: (data: IntakeCompletionPayload) => void;
 }
 
-export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComplete }) => {
-  // Step 1: Welcome & Pet Creation
-  // Step 2: Physical Metrics (Mandatory, Zero-Keyboard)
-  // Step 3: Goal & Workout Schedule (Mandatory)
-  // Step 4: AI Loading & Confetti Success
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+const TIMEZONES = [
+  'Asia/Ho_Chi_Minh',
+  'UTC',
+  'America/New_York',
+  'America/Los_Angeles',
+  'Europe/London',
+  'Europe/Paris',
+  'Asia/Tokyo',
+  'Asia/Singapore',
+];
 
-  // Pet Creation (Step 1)
-  const [petSpecies, setPetSpecies] = useState<'drago' | 'cyberbot' | 'titan'>('drago');
-  const [petName, setPetName] = useState<string>('Drago');
+export const OnboardingModal: React.FC<OnboardingModalProps> = ({
+  isOpen,
+  initialName = 'Vu Minh',
+  initialTimezone = 'Asia/Ho_Chi_Minh',
+  onClose,
+  onComplete,
+}) => {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
 
-  // Physical Metrics (Step 2 - Zero Keyboard)
-  const [gender, setGender] = useState<'Nam' | 'Nữ'>('Nam');
+  // Step 1: Member Identity & Timezone
+  const [memberName, setMemberName] = useState<string>(initialName);
+  const [timezone, setTimezone] = useState<string>(initialTimezone);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setMemberName(initialName);
+      setTimezone(initialTimezone);
+      setSaveError(null);
+    }
+  }, [isOpen, initialName, initialTimezone]);
+
+  // Step 2: Biometrics (Zero-Keyboard)
+  const [gender, setGender] = useState<'Male' | 'Female'>('Male');
   const [age, setAge] = useState<number>(24);
   const [heightCm, setHeightCm] = useState<number>(172);
   const [weightKg, setWeightKg] = useState<number>(68);
 
-  // Goals & Schedule (Step 3)
+  // Step 3: Objective & Weekly Schedule
   const [goal, setGoal] = useState<'bulk' | 'cut' | 'recomp' | 'strength'>('bulk');
   const [days, setDays] = useState<number>(4);
 
-  // AI Loading & Success (Step 4)
-  const [loadingPhase, setLoadingPhase] = useState<'analyzing' | 'success'>('analyzing');
-  const [loadingText, setLoadingText] = useState<string>('Khởi tạo AI Engine...');
-
   if (!isOpen) return null;
 
-  // Quick name presets
-  const namePresets = ['Drago', 'CyberBot', 'Titan', 'Kratos', 'Aero', 'Sparky'];
-
-  // Calculate BMR & TDEE
   const calculateMetrics = () => {
-    let bmr = Math.round(10 * weightKg + 6.25 * heightCm - 5 * age + (gender === 'Nam' ? 5 : -161));
-    let pal = days >= 5 ? 1.7 : days >= 4 ? 1.55 : 1.375;
-    let tdee = Math.round(bmr * pal);
+    const bmr = Math.round(
+      10 * weightKg + 6.25 * heightCm - 5 * age + (gender === 'Male' ? 5 : -161)
+    );
+    const pal = days >= 5 ? 1.7 : days >= 4 ? 1.55 : 1.375;
+    const tdee = Math.round(bmr * pal);
     return { bmr, tdee };
   };
 
-  // Skip Onboarding for Debug
-  const handleSkipDebug = () => {
+  const handleFinish = async () => {
+    setSaveError(null);
+    setSaving(true);
     const { bmr, tdee } = calculateMetrics();
-    onComplete({
-      petName: 'Drago',
-      petSpecies: 'drago',
-      gender: 'Nam',
-      age: 24,
-      height_cm: 172,
-      weight_kg: 68,
-      primary_goal: 'bulk',
-      workout_days_per_week: 4,
-      calculatedBmr: bmr,
-      calculatedTdee: tdee,
-    });
-  };
-
-  // Transition to AI Loading
-  const handleTriggerAIEngine = async () => {
-    setStep(4);
-    setLoadingPhase('analyzing');
-
-    const steps = [
-      'Phân tích chỉ số trao đổi chất (BMR & TDEE)...',
-      'Định lượng thâm hụt/thặng dư Calo theo mục tiêu...',
-      'Google Gemini Flash đang phân bổ Macro & Giáo án...',
-      'Thức tỉnh linh vật và khởi tạo thông số ban đầu...',
-    ];
-
-    for (let i = 0; i < steps.length; i++) {
-      setLoadingText(steps[i]);
-      await new Promise((r) => setTimeout(r, 450));
-    }
-
-    setLoadingPhase('success');
-  };
-
-  const handleFinish = () => {
-    const { bmr, tdee } = calculateMetrics();
-    onComplete({
-      petName,
-      petSpecies,
+    const payload: IntakeCompletionPayload = {
+      memberName: memberName.trim() || initialName,
+      timezone,
       gender,
       age,
       height_cm: heightCm,
@@ -126,478 +85,250 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({ isOpen, onComp
       workout_days_per_week: days,
       calculatedBmr: bmr,
       calculatedTdee: tdee,
-    });
+    };
+
+    try {
+      const res = await completeOnboardingAction(payload);
+      if (!res.ok) {
+        setSaveError(res.error || 'Unable to save onboarding details.');
+        return;
+      }
+      onComplete(payload);
+      setStep(1);
+    } catch {
+      setSaveError('Network error while saving dossier. Please retry.');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-2xl flex flex-col justify-end sm:justify-center items-center p-0 sm:p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-[#0F1411] border border-emerald-500/30 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto no-scrollbar relative">
-        
-        {/* ============================================================ */}
-        {/* TOP BAR: STEP PROGRESS & DEBUG SKIP BUTTON */}
-        {/* ============================================================ */}
-        <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
-          <div className="flex items-center space-x-2">
-            <span className="w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 font-extrabold text-xs flex items-center justify-center font-mono">
-              {step <= 3 ? `${step}/3` : 'AI'}
-            </span>
-            <span className="text-xs font-bold uppercase tracking-wider text-gray-200">
-              {step === 1 && 'Khởi Tạo Pet Đồng Hành'}
-              {step === 2 && 'Vóc Dáng Cơ Bản'}
-              {step === 3 && 'Mục Tiêu & Lịch Tập'}
-              {step === 4 && 'Kích Hoạt Lộ Trình AI'}
-            </span>
-          </div>
+  const ageItems = Array.from({ length: 55 }, (_, i) => i + 16);
+  const heightItems = Array.from({ length: 71 }, (_, i) => i + 140);
+  const weightItems = Array.from({ length: 101 }, (_, i) => i + 40);
 
-          {/* DEBUG SKIP BUTTON */}
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="AUREL Private Intake"
+      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
+    >
+      <div className="w-full max-w-lg rounded-editorial bg-aurel-surface border border-aurel-border p-6 sm:p-7 shadow-aurel-card space-y-6 max-h-[92vh] overflow-y-auto">
+        {/* Header */}
+        <div className="flex items-start justify-between border-b border-aurel-border pb-4">
+          <div>
+            <p className="text-[10px] uppercase tracking-luxury text-aurel-gold">
+              AUREL · Private Intake · Step 0{step} / 03
+            </p>
+            <h2 className="font-serif text-2xl text-aurel-ink mt-1">
+              {step === 1 && 'Personalize Your Dossier'}
+              {step === 2 && 'Baseline Biometrics'}
+              {step === 3 && 'Objective & Weekly Cadence'}
+            </h2>
+          </div>
           <button
-            onClick={handleSkipDebug}
-            className="flex items-center space-x-1 text-[11px] font-mono font-bold text-yellow-400 bg-yellow-500/15 border border-yellow-500/30 px-2.5 py-1 rounded-xl hover:bg-yellow-500/25 active:scale-95 transition"
-            title="Bỏ qua Onboarding với dữ liệu mẫu (Debug)"
+            type="button"
+            aria-label="Close intake"
+            onClick={() => {
+              if (onClose) onClose();
+            }}
+            className="p-1.5 rounded-lg bg-aurel-elevated text-aurel-muted hover:text-aurel-ink"
           >
-            <Zap className="w-3.5 h-3.5 fill-yellow-400" />
-            <span>Bỏ qua (Debug)</span>
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* PROGRESS BAR */}
-        {step <= 3 && (
-          <div className="w-full bg-white/10 h-1.5 rounded-full overflow-hidden mb-4">
-            <div
-              className="bg-emerald-500 h-full transition-all duration-300"
-              style={{ width: `${(step / 3) * 100}%` }}
-            />
-          </div>
-        )}
+        {/* Progress Bar */}
+        <div className="h-1 w-full rounded-full bg-aurel-elevated overflow-hidden">
+          <div
+            className="h-full bg-aurel-gold transition-all duration-300 ease-aurel"
+            style={{ width: `${(step / 3) * 100}%` }}
+          />
+        </div>
 
-        {/* ============================================================ */}
-        {/* STEP 1: CHÀO MỪNG & KHỞI TẠO PET (WELCOME & PET CREATION) */}
-        {/* ============================================================ */}
+        {/* STEP 1: MEMBER NAME & TIMEZONE */}
         {step === 1 && (
           <div className="space-y-4">
-            <div className="text-center space-y-1">
-              <h2 className="text-xl font-black text-white tracking-wide">
-                Chào mừng bạn đến với <span className="text-emerald-400">FORMA</span>
-              </h2>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                Mỗi rep tạ bạn tập, mỗi calo bạn nạp sẽ trực tiếp nuôi dưỡng và tiến hóa người bạn ảo này.
-              </p>
-            </div>
-
-            {/* 3 Pet Starting Forms */}
-            <div className="space-y-2">
-              <span className="text-[11px] font-mono font-bold text-gray-400 block uppercase">
-                1. Chọn hình thái khởi đầu:
+            <p className="text-xs text-aurel-muted leading-relaxed">
+              Your name appears on The Black Card and inside The Dossier. Your account timezone anchors daily obligations and discipline streaks.
+            </p>
+            <label className="block space-y-1.5">
+              <span className="text-[10px] uppercase tracking-editorial text-aurel-gold">
+                Cardholder Name
               </span>
-
-              <div className="grid grid-cols-3 gap-2">
-                {/* Form 1: Drago */}
-                <div
-                  onClick={() => {
-                    setPetSpecies('drago');
-                    if (namePresets.includes(petName)) setPetName('Drago');
-                  }}
-                  className={`p-3 rounded-2xl border flex flex-col items-center text-center cursor-pointer transition active:scale-95 ${
-                    petSpecies === 'drago'
-                      ? 'bg-emerald-500/20 border-emerald-400 shadow-glow-green/30'
-                      : 'bg-black/40 border-white/5 opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <div className="text-2xl mb-1">🐉</div>
-                  <span className="text-xs font-bold text-white block">Rồng Lửa</span>
-                  <span className="text-[9px] font-mono text-emerald-400">Sức mạnh</span>
-                </div>
-
-                {/* Form 2: CyberBot */}
-                <div
-                  onClick={() => {
-                    setPetSpecies('cyberbot');
-                    if (namePresets.includes(petName)) setPetName('CyberBot');
-                  }}
-                  className={`p-3 rounded-2xl border flex flex-col items-center text-center cursor-pointer transition active:scale-95 ${
-                    petSpecies === 'cyberbot'
-                      ? 'bg-emerald-500/20 border-emerald-400 shadow-glow-green/30'
-                      : 'bg-black/40 border-white/5 opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <div className="text-2xl mb-1">🤖</div>
-                  <span className="text-xs font-bold text-white block">Cyber Mech</span>
-                  <span className="text-[9px] font-mono text-emerald-400">Kỷ luật</span>
-                </div>
-
-                {/* Form 3: Titan */}
-                <div
-                  onClick={() => {
-                    setPetSpecies('titan');
-                    if (namePresets.includes(petName)) setPetName('Titan');
-                  }}
-                  className={`p-3 rounded-2xl border flex flex-col items-center text-center cursor-pointer transition active:scale-95 ${
-                    petSpecies === 'titan'
-                      ? 'bg-emerald-500/20 border-emerald-400 shadow-glow-green/30'
-                      : 'bg-black/40 border-white/5 opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <div className="text-2xl mb-1">🦍</div>
-                  <span className="text-xs font-bold text-white block">Thần Thú Đá</span>
-                  <span className="text-[9px] font-mono text-emerald-400">Bền bỉ</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Pet Name & Quick Chips */}
-            <div className="space-y-2">
-              <span className="text-[11px] font-mono font-bold text-gray-400 block uppercase">
-                2. Đặt tên cho Pet:
-              </span>
-
               <input
-                type="text"
-                value={petName}
-                onChange={(e) => setPetName(e.target.value)}
-                placeholder="Nhập tên nhân vật..."
-                className="w-full bg-black/60 border border-emerald-500/30 rounded-2xl px-4 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-emerald-400"
+                value={memberName}
+                onChange={(e) => setMemberName(e.target.value)}
+                placeholder="Your full name"
+                className="w-full rounded-xl bg-aurel-bg border border-aurel-border px-3.5 py-2.5 text-sm text-aurel-ink focus:outline-none focus:border-aurel-gold"
               />
+            </label>
 
-              {/* Quick name chips */}
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {namePresets.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => setPetName(name)}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold border transition ${
-                      petName === name
-                        ? 'bg-emerald-500 text-black border-emerald-400'
-                        : 'bg-black/40 text-gray-400 border-white/10 hover:text-white'
-                    }`}
-                  >
-                    {name}
-                  </button>
+            <label className="block space-y-1.5">
+              <span className="text-[10px] uppercase tracking-editorial text-aurel-gold flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5" />
+                <span>Account Timezone</span>
+              </span>
+              <select
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                className="w-full rounded-xl bg-aurel-bg border border-aurel-border px-3.5 py-2.5 text-sm text-aurel-ink focus:outline-none focus:border-aurel-gold"
+              >
+                {TIMEZONES.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz}
+                  </option>
                 ))}
-              </div>
-            </div>
-
-            {/* Action button */}
-            <div className="pt-2">
-              <button
-                onClick={() => setStep(2)}
-                className="w-full py-3 rounded-2xl bg-emerald-500 text-black font-extrabold text-xs uppercase tracking-wider flex items-center justify-center space-x-2 hover:bg-emerald-400 shadow-glow-green transition active:scale-95"
-              >
-                <span>Tiếp Tục: Nhập Vóc Dáng</span>
-                <ArrowRight className="w-4 h-4 stroke-[2.5]" />
-              </button>
-            </div>
+              </select>
+            </label>
           </div>
         )}
 
-        {/* ============================================================ */}
-        {/* STEP 2: VÓC DÁNG CƠ BẢN (MANDATORY, ZERO KEYBOARD) */}
-        {/* ============================================================ */}
+        {/* STEP 2: BIOMETRICS */}
         {step === 2 && (
-          <div className="space-y-4">
-            <div>
-              <h2 className="text-xl font-black text-white">Chỉ số thể trạng</h2>
-              <p className="text-xs text-gray-400">
-                AI sẽ tính toán BMR & TDEE chính xác dựa trên các thông số này.
-              </p>
-            </div>
-
-            {/* Gender Toggle */}
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-mono font-bold text-gray-400 block uppercase">
-                Giới tính sinh học
-              </label>
-              <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-2.5">
+              {(['Male', 'Female'] as const).map((g) => (
                 <button
+                  key={g}
                   type="button"
-                  onClick={() => setGender('Nam')}
-                  className={`py-3 rounded-2xl border font-bold text-xs flex items-center justify-center space-x-1.5 transition ${
-                    gender === 'Nam'
-                      ? 'bg-emerald-500 text-black border-emerald-400 shadow-glow-green/30'
-                      : 'bg-black/50 border-white/10 text-gray-400'
+                  onClick={() => setGender(g)}
+                  className={`py-2.5 rounded-xl text-xs uppercase tracking-editorial border transition ${
+                    gender === g
+                      ? 'bg-aurel-elevated text-aurel-gold border-aurel-gold/50 font-medium'
+                      : 'bg-aurel-bg text-aurel-muted border-aurel-border'
                   }`}
                 >
-                  <span>👦</span>
-                  <span>Nam</span>
+                  {g}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setGender('Nữ')}
-                  className={`py-3 rounded-2xl border font-bold text-xs flex items-center justify-center space-x-1.5 transition ${
-                    gender === 'Nữ'
-                      ? 'bg-emerald-500 text-black border-emerald-400 shadow-glow-green/30'
-                      : 'bg-black/50 border-white/10 text-gray-400'
-                  }`}
-                >
-                  <span>👧</span>
-                  <span>Nữ</span>
-                </button>
-              </div>
+              ))}
             </div>
 
-            {/* Age, Height, Weight Wheels (Zero Keyboard) */}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-3">
               <WheelPicker
-                label="Tuổi"
-                min={16}
-                max={75}
+                label="Age"
+                items={ageItems}
                 value={age}
-                unit="tuổi"
                 onChange={setAge}
+                unit="yr"
               />
               <WheelPicker
-                label="Chiều cao"
-                min={140}
-                max={215}
+                label="Height"
+                items={heightItems}
                 value={heightCm}
-                unit="cm"
                 onChange={setHeightCm}
+                unit="cm"
               />
               <WheelPicker
-                label="Cân nặng"
-                min={40}
-                max={150}
+                label="Weight"
+                items={weightItems}
                 value={weightKg}
-                unit="kg"
                 onChange={setWeightKg}
+                unit="kg"
               />
-            </div>
-
-            {/* Action buttons */}
-            <div className="grid grid-cols-2 gap-2 pt-2">
-              <button
-                onClick={() => setStep(1)}
-                className="py-3 rounded-2xl bg-white/5 border border-white/10 text-gray-300 font-bold text-xs hover:bg-white/10 transition flex items-center justify-center space-x-1"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Quay lại</span>
-              </button>
-              <button
-                onClick={() => setStep(3)}
-                className="py-3 rounded-2xl bg-emerald-500 text-black font-extrabold text-xs uppercase tracking-wider flex items-center justify-center space-x-1 hover:bg-emerald-400 shadow-glow-green transition active:scale-95"
-              >
-                <span>Mục Tiêu</span>
-                <ArrowRight className="w-4 h-4 stroke-[2.5]" />
-              </button>
             </div>
           </div>
         )}
 
-        {/* ============================================================ */}
-        {/* STEP 3: MỤC TIÊU & LỊCH TẬP (MANDATORY) */}
-        {/* ============================================================ */}
+        {/* STEP 3: OBJECTIVE & SCHEDULE */}
         {step === 3 && (
-          <div className="space-y-4">
-            <div>
-              <h2 className="text-xl font-black text-white">Mục tiêu & Lịch tập</h2>
-              <p className="text-xs text-gray-400">
-                AI sẽ thiết lập mức Calo và giáo án tập luyện phù hợp nhất.
-              </p>
+          <div className="space-y-5">
+            <div className="grid grid-cols-2 gap-2.5">
+              {(
+                [
+                  { id: 'bulk', label: 'Lean Hypertrophy', sub: 'Build muscle mass' },
+                  { id: 'cut', label: 'Definition', sub: 'Gradual fat reduction' },
+                  { id: 'recomp', label: 'Recomposition', sub: 'Refine physique' },
+                  { id: 'strength', label: 'Strength', sub: 'Peak performance' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setGoal(opt.id)}
+                  className={`p-3.5 rounded-xl text-left border transition ${
+                    goal === opt.id
+                      ? 'bg-aurel-elevated border-aurel-gold/50'
+                      : 'bg-aurel-bg border-aurel-border'
+                  }`}
+                >
+                  <p className="font-serif text-sm text-aurel-ink">{opt.label}</p>
+                  <p className="text-[11px] text-aurel-muted mt-0.5">{opt.sub}</p>
+                </button>
+              ))}
             </div>
 
-            {/* 4 Goal Cards */}
             <div className="space-y-2">
-              <label className="text-[11px] font-mono font-bold text-gray-400 block uppercase">
-                Mục tiêu chính
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {/* Bulk */}
-                <div
-                  onClick={() => setGoal('bulk')}
-                  className={`p-3 rounded-2xl border cursor-pointer transition active:scale-95 ${
-                    goal === 'bulk'
-                      ? 'bg-emerald-500/20 border-emerald-400 shadow-glow-green/30'
-                      : 'bg-black/40 border-white/5 opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <div className="flex items-center space-x-1 text-emerald-400 font-bold text-xs mb-1">
-                    <span>💪</span>
-                    <span>Tăng Cơ (Bulk)</span>
-                  </div>
-                  <p className="text-[10px] text-gray-400 leading-tight">
-                    Tối ưu phì đại cơ bắp, thặng dư năng lượng.
-                  </p>
-                </div>
-
-                {/* Cut */}
-                <div
-                  onClick={() => setGoal('cut')}
-                  className={`p-3 rounded-2xl border cursor-pointer transition active:scale-95 ${
-                    goal === 'cut'
-                      ? 'bg-emerald-500/20 border-emerald-400 shadow-glow-green/30'
-                      : 'bg-black/40 border-white/5 opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <div className="flex items-center space-x-1 text-emerald-400 font-bold text-xs mb-1">
-                    <span>🔥</span>
-                    <span>Giảm Mỡ (Cut)</span>
-                  </div>
-                  <p className="text-[10px] text-gray-400 leading-tight">
-                    Thâm hụt calo, bảo toàn khối cơ và siết nét.
-                  </p>
-                </div>
-
-                {/* Recomp */}
-                <div
-                  onClick={() => setGoal('recomp')}
-                  className={`p-3 rounded-2xl border cursor-pointer transition active:scale-95 ${
-                    goal === 'recomp'
-                      ? 'bg-emerald-500/20 border-emerald-400 shadow-glow-green/30'
-                      : 'bg-black/40 border-white/5 opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <div className="flex items-center space-x-1 text-emerald-400 font-bold text-xs mb-1">
-                    <span>⚡</span>
-                    <span>Recomp</span>
-                  </div>
-                  <p className="text-[10px] text-gray-400 leading-tight">
-                    Vừa giảm mỡ vừa xây dựng cơ bắp săn chắc.
-                  </p>
-                </div>
-
-                {/* Strength / Endurance */}
-                <div
-                  onClick={() => setGoal('strength')}
-                  className={`p-3 rounded-2xl border cursor-pointer transition active:scale-95 ${
-                    goal === 'strength'
-                      ? 'bg-emerald-500/20 border-emerald-400 shadow-glow-green/30'
-                      : 'bg-black/40 border-white/5 opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <div className="flex items-center space-x-1 text-emerald-400 font-bold text-xs mb-1">
-                    <span>🏃</span>
-                    <span>Sức Bền</span>
-                  </div>
-                  <p className="text-[10px] text-gray-400 leading-tight">
-                    Nâng cao thể lực tim mạch và sự linh hoạt.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Days per week buttons */}
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-mono font-bold text-gray-400 block uppercase">
-                Số buổi có thể tập mỗi tuần
-              </label>
-              <div className="grid grid-cols-5 gap-1.5">
+              <p className="text-[10px] uppercase tracking-editorial text-aurel-gold">
+                Scheduled Sessions Per Week
+              </p>
+              <div className="grid grid-cols-5 gap-2">
                 {[2, 3, 4, 5, 6].map((d) => (
                   <button
                     key={d}
                     type="button"
                     onClick={() => setDays(d)}
-                    className={`py-2.5 rounded-xl border text-xs font-mono font-extrabold transition ${
+                    className={`py-2.5 rounded-xl text-sm tabular-figures border transition ${
                       days === d
-                        ? 'bg-emerald-500 text-black border-emerald-400 shadow-glow-green/30'
-                        : 'bg-black/50 border-white/10 text-gray-400'
+                        ? 'bg-aurel-gold text-aurel-espresso border-aurel-goldHighlight font-semibold'
+                        : 'bg-aurel-bg text-aurel-muted border-aurel-border'
                     }`}
                   >
-                    {d} buổi
+                    {d}
                   </button>
                 ))}
               </div>
             </div>
-
-            {/* Action buttons */}
-            <div className="grid grid-cols-2 gap-2 pt-2">
-              <button
-                onClick={() => setStep(2)}
-                className="py-3 rounded-2xl bg-white/5 border border-white/10 text-gray-300 font-bold text-xs hover:bg-white/10 transition flex items-center justify-center space-x-1"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Quay lại</span>
-              </button>
-              <button
-                onClick={handleTriggerAIEngine}
-                className="py-3 rounded-2xl bg-emerald-500 text-black font-extrabold text-xs uppercase tracking-wider flex items-center justify-center space-x-1.5 hover:bg-emerald-400 shadow-glow-green transition active:scale-95"
-              >
-                <Sparkles className="w-4 h-4 fill-black" />
-                <span>Tạo Lộ Trình AI</span>
-              </button>
-            </div>
           </div>
         )}
 
-        {/* ============================================================ */}
-        {/* STEP 4: KÍCH HOẠT AI & CONFETTI SUCCESS */}
-        {/* ============================================================ */}
-        {step === 4 && (
-          <div className="py-8 flex flex-col items-center justify-center text-center space-y-5 relative overflow-hidden">
-            
-            {/* Phase 1: Analyzing */}
-            {loadingPhase === 'analyzing' && (
-              <>
-                <div className="relative w-20 h-20 flex items-center justify-center">
-                  <div className="absolute inset-0 bg-emerald-500/20 rounded-full blur-xl animate-pulse" />
-                  <div className="w-16 h-16 rounded-2xl bg-emerald-500 text-black flex items-center justify-center shadow-glow-green animate-spin">
-                    <Sparkles className="w-8 h-8" />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <h3 className="text-lg font-black text-white">FORMA AI Đang Khởi Tạo</h3>
-                  <p className="text-xs text-emerald-400 font-mono animate-pulse">{loadingText}</p>
-                </div>
-              </>
-            )}
-
-            {/* Phase 2: Success with Confetti */}
-            {loadingPhase === 'success' && (
-              <div className="space-y-4 animate-in zoom-in-95 duration-300 w-full">
-                {/* Confetti Particles (Pure CSS Lightweight) */}
-                <div className="absolute inset-0 pointer-events-none overflow-hidden">
-                  {Array.from({ length: 24 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="absolute w-2 h-2 rounded-full animate-bounce"
-                      style={{
-                        top: `${Math.random() * 80}%`,
-                        left: `${Math.random() * 90}%`,
-                        backgroundColor: ['#22C55E', '#EAB308', '#4ADE80', '#FFFFFF', '#F43F5E'][i % 5],
-                        animationDuration: `${0.8 + (i % 5) * 0.2}s`,
-                      }}
-                    />
-                  ))}
-                </div>
-
-                <div className="w-16 h-16 mx-auto rounded-3xl bg-emerald-500/20 border-2 border-emerald-400 text-emerald-400 flex items-center justify-center shadow-glow-green">
-                  <CheckCircle2 className="w-10 h-10 stroke-[2.5]" />
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-400 font-bold block">
-                    • THIẾT LẬP THÀNH CÔNG •
-                  </span>
-                  <h3 className="text-xl font-black text-white">Lộ Trình Đã Sẵn Sàng!</h3>
-                  <p className="text-xs text-gray-300 max-w-xs mx-auto leading-relaxed">
-                    Pet <strong className="text-emerald-400 font-bold">{petName}</strong> đã thức tỉnh và sẵn sàng bứt phá giới hạn cùng bạn.
-                  </p>
-                </div>
-
-                {/* Recap Metrics Pill */}
-                <div className="grid grid-cols-2 gap-2 bg-black/60 border border-emerald-500/20 p-3 rounded-2xl text-xs font-mono text-left">
-                  <div>
-                    <span className="text-[9px] text-gray-400 block">MỤC TIÊU:</span>
-                    <span className="text-white font-bold uppercase">{goal}</span>
-                  </div>
-                  <div>
-                    <span className="text-[9px] text-gray-400 block">LỊCH TẬP:</span>
-                    <span className="text-emerald-400 font-bold">{days} buổi / tuần</span>
-                  </div>
-                </div>
-
-                {/* Final Action Button */}
-                <button
-                  onClick={handleFinish}
-                  className="w-full py-3.5 rounded-2xl bg-emerald-500 text-black font-extrabold text-xs uppercase tracking-wider flex items-center justify-center space-x-2 hover:bg-emerald-400 shadow-glow-green transition active:scale-95"
-                >
-                  <Trophy className="w-4 h-4 fill-black" />
-                  <span>Bắt Đầu Hành Trình Ngay 🚀</span>
-                </button>
-              </div>
-            )}
+        {saveError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-aurel-ink"
+          >
+            {saveError}
           </div>
         )}
+
+        {/* Footer Controls */}
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-aurel-border">
+          {step > 1 ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3)}
+              className="gap-1.5"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back</span>
+            </Button>
+          ) : (
+            <div />
+          )}
+
+          {step < 3 ? (
+            <Button
+              type="button"
+              onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}
+              className="gap-1.5"
+            >
+              <span>Continue</span>
+              <ArrowRight className="w-4 h-4" />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              disabled={saving}
+              onClick={handleFinish}
+              className="gap-1.5"
+            >
+              <Check className="w-4 h-4" />
+              <span>{saving ? 'Saving Dossier…' : 'Complete Intake'}</span>
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

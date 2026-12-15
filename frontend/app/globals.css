@@ -2,9 +2,95 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+/* ==========================================================================
+   AUREL QUIET LUXURY DESIGN TOKENS (v2.2.3)
+   Default: Dark Espresso | Optional: Light Sandstone (.theme-sandstone)
+   ========================================================================== */
+
+:root,
+.dark {
+  /* Safe-area insets (iOS / Mobile PWA) */
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+
+  /* AUREL Dark Espresso Tokens (Default) */
+  --aurel-bg: #140E0B;
+  --aurel-bg-rgb: 20 14 11;
+  --aurel-surface: #1F1713;
+  --aurel-surface-rgb: 31 23 19;
+  --aurel-surface-elevated: #281E19;
+  --aurel-surface-elevated-rgb: 40 30 25;
+  --aurel-text-primary: #E8DCC8;
+  --aurel-text-primary-rgb: 232 220 200;
+  --aurel-text-secondary: #A89885;
+  --aurel-text-secondary-rgb: 168 152 133;
+  --aurel-gold: #C9A24D;
+  --aurel-gold-rgb: 201 162 77;
+  --aurel-gold-highlight: #E5C77B;
+  --aurel-gold-highlight-rgb: 229 199 123;
+  --aurel-border: rgba(201, 162, 77, 0.18);
+
+  /* shadcn/ui HSL Semantic Tokens — Mapped to Dark Espresso */
+  --background: 20 29% 6%;          /* #140E0B */
+  --foreground: 38 41% 85%;         /* #E8DCC8 */
+  --card: 20 24% 10%;               /* #1F1713 */
+  --card-foreground: 38 41% 85%;    /* #E8DCC8 */
+  --popover: 20 24% 10%;            /* #1F1713 */
+  --popover-foreground: 38 41% 85%; /* #E8DCC8 */
+  --primary: 41 53% 55%;            /* #C9A24D */
+  --primary-foreground: 20 29% 6%;  /* #140E0B */
+  --secondary: 20 23% 13%;          /* #281E19 */
+  --secondary-foreground: 38 41% 85%;
+  --muted: 20 23% 13%;              /* #281E19 */
+  --muted-foreground: 33 17% 59%;   /* #A89885 */
+  --accent: 43 66% 69%;             /* #E5C77B */
+  --accent-foreground: 20 29% 6%;   /* #140E0B */
+  --destructive: 0 58% 48%;
+  --destructive-foreground: 38 41% 92%;
+  --border: 41 36% 24%;
+  --input: 20 22% 16%;
+  --ring: 41 53% 55%;               /* #C9A24D */
+  --radius: 0.75rem;
+}
+
+/* Optional Light Theme: Light Sandstone */
+.theme-sandstone {
+  --aurel-bg: #F5EFE6;
+  --aurel-bg-rgb: 245 239 230;
+  --aurel-surface: #FBF8F3;
+  --aurel-surface-rgb: 251 248 243;
+  --aurel-surface-elevated: #EFE7DA;
+  --aurel-surface-elevated-rgb: 239 231 218;
+  --aurel-text-primary: #2A1D15;
+  --aurel-text-primary-rgb: 42 29 21;
+  --aurel-text-secondary: #6E5D4F;
+  --aurel-text-secondary-rgb: 110 93 79;
+  --aurel-gold: #B88E3B;
+  --aurel-gold-rgb: 184 142 59;
+  --aurel-gold-highlight: #C9A24D;
+  --aurel-gold-highlight-rgb: 201 162 77;
+  --aurel-border: rgba(184, 142, 59, 0.24);
+
+  /* shadcn/ui HSL Semantic Tokens — Mapped to Light Sandstone */
+  --background: 35 45% 93%;         /* #F5EFE6 */
+  --foreground: 23 33% 12%;         /* #2A1D15 */
+  --card: 38 50% 97%;               /* #FBF8F3 */
+  --card-foreground: 23 33% 12%;    /* #2A1D15 */
+  --popover: 38 50% 97%;            /* #FBF8F3 */
+  --popover-foreground: 23 33% 12%;
+  --primary: 40 52% 47%;            /* #B88E3B */
+  --primary-foreground: 38 50% 97%; /* #FBF8F3 */
+  --secondary: 37 36% 89%;          /* #EFE7DA */
+  --secondary-foreground: 23 33% 12%;
+  --muted: 37 36% 89%;
+  --muted-foreground: 27 16% 37%;   /* #6E5D4F */
+  --accent: 41 53% 55%;             /* #C9A24D */
+  --accent-foreground: 23 33% 12%;
+  --destructive: 0 65% 45%;
+  --destructive-foreground: 38 50% 97%;
+  --border: 38 30% 78%;
+  --input: 38 30% 82%;
+  --ring: 40 52% 47%;
 }
 
 @supports (-webkit-touch-callout: none) {
@@ -13,28 +99,50 @@
   }
 }
 
-html, body {
-  background-color: #090D0B;
-  color: #F9FAFB;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  padding-top: var(--sat);
-  padding-bottom: var(--sab);
-  overscroll-behavior-y: none;
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  html,
+  body {
+    background-color: var(--aurel-bg);
+    color: var(--aurel-text-primary);
+    font-family: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    padding-top: var(--sat);
+    padding-bottom: var(--sab);
+    overscroll-behavior-y: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 }
 
-/* Minimalist Dark-Green Surface */
-.forma-card {
-  background: #121814;
-  border: 1px solid rgba(34, 197, 94, 0.15);
-}
+@layer utilities {
+  /* Editorial & Financial Typography Utilities */
+  .font-editorial {
+    font-family: var(--font-serif), Georgia, Cambria, serif;
+  }
 
-.forma-card-hover {
-  transition: all 0.2s ease;
-}
-.forma-card-hover:hover {
-  border-color: rgba(34, 197, 94, 0.35);
+  .tabular-figures {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* AUREL Surface Utility */
+  .aurel-card {
+    background-color: var(--aurel-surface);
+    border: 1px solid var(--aurel-border);
+  }
+
+  .aurel-card-hover {
+    transition: border-color 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .aurel-card-hover:hover {
+    border-color: rgba(201, 162, 77, 0.38);
+  }
 }
 
 /* Wheel picker scroll snap */
@@ -58,7 +166,6 @@ html, body {
   scrollbar-width: none;
 }
 
-/* Global scrollbar hiding for app containers */
 *::-webkit-scrollbar {
   display: none;
 }
@@ -66,4 +173,3 @@ html, body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
-

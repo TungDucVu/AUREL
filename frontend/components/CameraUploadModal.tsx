@@ -1,28 +1,42 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Camera, X, Upload, Sparkles, Check, Image as ImageIcon } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Camera, X, Upload, Check, Image as ImageIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 interface CameraUploadModalProps {
   isOpen: boolean;
+  initialMode?: 'meal' | 'body';
   onClose: () => void;
-  onConfirmMeal: (meal: any) => void;
+  onConfirmMeal: (meal: {
+    name: string;
+    calories: number;
+    protein: number;
+    carb: number;
+    fat: number;
+  }) => void;
 }
 
 export const CameraUploadModal: React.FC<CameraUploadModalProps> = ({
   isOpen,
+  initialMode = 'meal',
   onClose,
   onConfirmMeal,
 }) => {
-  const [mode, setMode] = useState<'meal' | 'body'>('meal');
+  const [mode, setMode] = useState<'meal' | 'body'>(initialMode);
   const [photoSnapped, setPhotoSnapped] = useState<boolean>(false);
   const [scanning, setScanning] = useState<boolean>(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setPhotoSnapped(false);
+  }, [initialMode, isOpen]);
 
   if (!isOpen) return null;
 
   const handleSimulateSnap = async () => {
     setScanning(true);
-    await new Promise((r) => setTimeout(r, 700));
+    await new Promise((r) => setTimeout(r, 600));
     setScanning(false);
     setPhotoSnapped(true);
   };
@@ -30,7 +44,7 @@ export const CameraUploadModal: React.FC<CameraUploadModalProps> = ({
   const handleConfirm = () => {
     if (mode === 'meal') {
       onConfirmMeal({
-        name: 'Cơm Gà Xối Mỡ Rau Củ (AI Nhận Diện)',
+        name: 'Roasted Chicken & Seasonal Vegetables',
         calories: 540,
         protein: 42,
         carb: 60,
@@ -42,146 +56,163 @@ export const CameraUploadModal: React.FC<CameraUploadModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-xl flex flex-col justify-end sm:justify-center items-center p-0 sm:p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-[#0F1411] border border-emerald-500/30 rounded-t-3xl sm:rounded-3xl p-6 shadow-glow-green/20 flex flex-col max-h-[90vh] overflow-y-auto">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={mode === 'meal' ? 'Dining Concierge' : 'The Body Ledger'}
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col justify-end sm:justify-center items-center p-0 sm:p-4"
+    >
+      <div className="w-full max-w-md bg-aurel-surface border border-aurel-border rounded-t-3xl sm:rounded-editorial p-6 shadow-aurel-card flex flex-col max-h-[90vh] overflow-y-auto space-y-5">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
-          <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+        <div className="flex items-center justify-between pb-3 border-b border-aurel-border">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-aurel-elevated border border-aurel-border text-aurel-gold flex items-center justify-center">
               <Camera className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-extrabold text-white">Chụp & Tải Ảnh AI</h3>
-              <p className="text-[10px] text-emerald-400 font-mono">Placeholder Feature</p>
+              <h3 className="font-serif text-lg text-aurel-ink leading-tight">
+                {mode === 'meal' ? 'Dining Concierge' : 'The Body Ledger'}
+              </h3>
+              <p className="text-[10px] uppercase tracking-editorial text-aurel-muted">
+                Capture Preview
+              </p>
             </div>
           </div>
 
           <button
+            type="button"
+            aria-label="Close modal"
             onClick={() => {
               setPhotoSnapped(false);
               onClose();
             }}
-            className="p-1 rounded-lg bg-white/5 text-gray-400 hover:text-white"
+            className="p-1.5 rounded-lg bg-aurel-elevated text-aurel-muted hover:text-aurel-ink"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Mode Selector */}
-        <div className="grid grid-cols-2 gap-2 mb-4">
+        <div className="grid grid-cols-2 gap-2">
           <button
+            type="button"
             onClick={() => {
               setMode('meal');
               setPhotoSnapped(false);
             }}
-            className={`py-2 rounded-xl text-xs font-bold font-mono transition border ${
+            className={`py-2.5 rounded-xl text-xs uppercase tracking-editorial transition border ${
               mode === 'meal'
-                ? 'bg-emerald-500 text-black border-emerald-400'
-                : 'bg-white/5 text-gray-400 border-white/10'
+                ? 'bg-aurel-elevated text-aurel-gold border-aurel-gold/40 font-medium'
+                : 'bg-aurel-bg/60 text-aurel-muted border-aurel-border'
             }`}
           >
-            Quét Món Ăn (Macro)
+            Dining Concierge
           </button>
           <button
+            type="button"
             onClick={() => {
               setMode('body');
               setPhotoSnapped(false);
             }}
-            className={`py-2 rounded-xl text-xs font-bold font-mono transition border ${
+            className={`py-2.5 rounded-xl text-xs uppercase tracking-editorial transition border ${
               mode === 'body'
-                ? 'bg-emerald-500 text-black border-emerald-400'
-                : 'bg-white/5 text-gray-400 border-white/10'
+                ? 'bg-aurel-elevated text-aurel-gold border-aurel-gold/40 font-medium'
+                : 'bg-aurel-bg/60 text-aurel-muted border-aurel-border'
             }`}
           >
-            Check-in Vóc Dáng
+            The Body Ledger
           </button>
         </div>
 
-        {/* Viewfinder / Preview Screen */}
-        <div className="relative w-full h-56 rounded-2xl bg-black border-2 border-dashed border-emerald-500/30 flex flex-col items-center justify-center overflow-hidden mb-4 p-4 text-center">
-          {photoSnapped ? (
-            <div className="w-full h-full flex flex-col justify-between items-center animate-in zoom-in-95">
-              <img
-                src="https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=400&q=80"
-                alt="Captured Preview"
-                className="w-full h-32 object-cover rounded-xl"
-              />
-              <div className="w-full bg-emerald-950/40 border border-emerald-500/30 rounded-xl p-2 text-left mt-2">
-                <div className="flex justify-between text-xs font-bold text-white">
-                  <span>📸 AI Nhận diện: Cơm Đĩa Gà Áp Chảo</span>
-                  <span className="text-emerald-400 font-mono">540 kcal</span>
-                </div>
-                <div className="flex justify-between text-[10px] text-gray-400 font-mono mt-0.5">
-                  <span>Protein: 42g</span>
-                  <span>Carb: 60g</span>
-                  <span>Fat: 14g</span>
-                  <span className="text-emerald-400">Độ tin cậy: 94%</span>
-                </div>
-              </div>
-            </div>
-          ) : scanning ? (
-            <div className="flex flex-col items-center space-y-2">
-              <Sparkles className="w-8 h-8 text-emerald-400 animate-spin" />
-              <span className="text-xs font-mono text-emerald-400 animate-pulse">
-                Đang chụp và phân tích thị giác AI...
-              </span>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center space-y-2">
-              <div className="w-12 h-12 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
+        {/* Capture Viewport */}
+        {!photoSnapped ? (
+          <div className="rounded-2xl border border-dashed border-aurel-gold/35 bg-aurel-bg/80 p-8 text-center space-y-4">
+            <div className="w-14 h-14 rounded-full bg-aurel-elevated border border-aurel-border flex items-center justify-center mx-auto text-aurel-gold">
+              {scanning ? (
+                <div className="w-5 h-5 rounded-full border-2 border-aurel-gold border-t-transparent animate-spin" />
+              ) : (
                 <ImageIcon className="w-6 h-6" />
-              </div>
-              <p className="text-xs text-gray-300 font-medium">
-                {mode === 'meal'
-                  ? 'Hướng ống kính vào đĩa thức ăn'
-                  : 'Đứng cách gương 1.5m để chụp toàn thân'}
-              </p>
-              <span className="text-[10px] text-gray-500">
-                AI sẽ tự động nhận diện thành phần & phân giải dinh dưỡng
-              </span>
+              )}
             </div>
-          )}
-        </div>
-
-        {/* Action Buttons */}
-        {photoSnapped ? (
-          <div className="space-y-2">
-            <button
-              onClick={handleConfirm}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-black font-bold text-xs flex items-center justify-center space-x-1.5 shadow-glow-green transition"
-            >
-              <Check className="w-4 h-4 stroke-[3]" />
-              <span>XÁC NHẬN VÀ CỘNG VÀO HÔM NAY</span>
-            </button>
-            <button
-              onClick={() => setPhotoSnapped(false)}
-              className="w-full py-2 text-xs text-gray-400 hover:text-white text-center"
-            >
-              Chụp lại ảnh khác
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center space-x-3">
-            <button
+            <div>
+              <p className="font-serif text-base text-aurel-ink">
+                {mode === 'meal'
+                  ? 'Photograph your meal'
+                  : 'Record a private Body Ledger check-in'}
+              </p>
+              <p className="text-xs text-aurel-muted mt-1 leading-relaxed">
+                {mode === 'meal'
+                  ? 'Review estimated calories and macronutrients before recording to The Dining Ledger.'
+                  : 'Private check-ins are stored securely in The Dossier.'}
+              </p>
+            </div>
+            <Button
+              type="button"
               onClick={handleSimulateSnap}
               disabled={scanning}
-              className="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs flex items-center justify-center space-x-2 shadow-glow-green transition"
-            >
-              <Camera className="w-4 h-4" />
-              <span>CHỤP ẢNH NGAY</span>
-            </button>
-            <button
-              onClick={handleSimulateSnap}
-              disabled={scanning}
-              className="px-4 py-3 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-gray-300 text-xs font-semibold flex items-center space-x-1.5 transition"
+              className="w-full gap-2"
             >
               <Upload className="w-4 h-4" />
-              <span>Tải file</span>
-            </button>
+              <span>{scanning ? 'Analyzing…' : 'Capture Sample Entry'}</span>
+            </Button>
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-aurel-bg border border-aurel-gold/30 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase tracking-editorial text-aurel-gold">
+                {mode === 'meal' ? 'Estimated Breakdown' : 'Check-in Ready'}
+              </span>
+              <Check className="w-4 h-4 text-aurel-gold" />
+            </div>
+
+            {mode === 'meal' ? (
+              <>
+                <h4 className="font-serif text-lg text-aurel-ink">
+                  Roasted Chicken &amp; Seasonal Vegetables
+                </h4>
+                <div className="grid grid-cols-4 gap-2 text-center">
+                  {[
+                    { label: 'Kcal', val: '540' },
+                    { label: 'Protein', val: '42g' },
+                    { label: 'Carbs', val: '60g' },
+                    { label: 'Fat', val: '14g' },
+                  ].map((m) => (
+                    <div
+                      key={m.label}
+                      className="rounded-xl bg-aurel-surface border border-aurel-border py-2.5"
+                    >
+                      <p className="font-serif text-base text-aurel-gold tabular-figures">
+                        {m.val}
+                      </p>
+                      <p className="text-[10px] text-aurel-muted uppercase tracking-wide">
+                        {m.label}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-aurel-muted leading-relaxed">
+                Your private check-in photograph is prepared for The Body Ledger archive.
+              </p>
+            )}
+
+            <div className="flex gap-2.5 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPhotoSnapped(false)}
+                className="flex-1"
+              >
+                Retake
+              </Button>
+              <Button type="button" onClick={handleConfirm} className="flex-1">
+                {mode === 'meal' ? 'Record to Ledger' : 'Save Check-in'}
+              </Button>
+            </div>
           </div>
         )}
       </div>
     </div>
   );
 };
-

@@ -1,1028 +1,886 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Dumbbell, 
-  Check, 
-  Lightbulb, 
-  List, 
-  X, 
-  ChevronRight, 
-  ChevronLeft, 
-  Info, 
-  Play, 
-  Sparkles, 
-  BookOpen, 
-  Lock, 
-  Trophy, 
-  Crown, 
-  Star, 
-  Flame, 
-  MapPin, 
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Dumbbell,
+  Check,
+  Clock,
+  ChevronRight,
   ArrowLeft,
-  Navigation,
-  Gift
+  Play,
+  Square,
+  AlertCircle,
+  RefreshCw,
+  ShieldCheck,
+  History,
+  Timer,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/components/QueryProvider';
+import { useAurelStore } from '@/lib/store';
+import {
+  useActiveWorkoutPlanQuery,
+  useWorkoutSessionsQuery,
+  useStartWorkoutSessionMutation,
+  useUpdateSessionProgressMutation,
+  useSettleWorkoutSessionMutation,
+  useLogSelfReportedWorkoutMutation,
+  WorkoutDayRow,
+  SettlementResult,
+  REGIMEN_MIN_MINUTES,
+  REGIMEN_MAX_MINUTES,
+  REGIMEN_SET_THRESHOLD,
+} from '@/lib/queries/useRegimen';
+import { formatPC } from '@/lib/queries/useWallet';
+import { cn } from '@/lib/utils';
 
-export interface ExerciseItem {
-  id: string;
-  name: string;
-  target_muscle: string;
-  secondary_muscles: string;
-  sets: number;
-  rep_range: string;
-  image_url: string;
-  tutorial_gif: string;
-  tips: string;
-  approx_calories: number;
+function formatElapsedMMSS(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
 }
 
-export interface TowerDayNode {
-  dayNumber: number;
-  stageName: string;
-  chapterTitle: string;
-  focusTitle: string;
-  status: 'completed' | 'active' | 'locked';
-  stars: number; // 0 to 3
-  isBoss?: boolean;
-  isRewardChest?: boolean;
-  expReward: number;
-  calReward: number;
-  positionX: number; // percentage horizontal offset: 25%, 50%, 75%, etc.
-  exercises: ExerciseItem[];
-}
+export const WorkoutTab: React.FC = () => {
+  const { userId } = useAuth();
+  const { setShowOnboardingModal } = useAurelStore();
 
-interface WorkoutTabProps {
-  completedSetsMap: { [exerciseId: string]: number };
-  onToggleSet: (exerciseId: string, setIndex: number) => void;
-}
+  const {
+    data: activePlan,
+    isLoading: planLoading,
+    isError: planError,
+    refetch: refetchPlan,
+  } = useActiveWorkoutPlanQuery(userId);
 
-// Exercise Banks for Days
-const standardExercisesDay3: ExerciseItem[] = [
-  {
-    id: 'ex-1',
-    name: 'Incline Dumbbell Bench Press',
-    target_muscle: 'Cơ Ngực Trên (Upper Pectorals)',
-    secondary_muscles: 'Cơ Vai Trước, Cơ Tay Sau',
-    sets: 4,
-    rep_range: '8-10 reps',
-    image_url: 'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=700&q=80',
-    tutorial_gif: 'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=700&q=80',
-    tips: 'Hạ tạ chậm 2 giây có kiểm soát. Mở cùi chỏ một góc 45 độ so với thân để tối ưu lực ngực trên và triệt tiêu áp lực lên khớp vai.',
-    approx_calories: 110,
-  },
-  {
-    id: 'ex-2',
-    name: 'Lat Pulldown (Kéo Xô Rộng Tay)',
-    target_muscle: 'Cơ Lưng Xô (Latissimus Dorsi)',
-    secondary_muscles: 'Cơ Tay Trước (Biceps), Cơ Lưng Giữa',
-    sets: 4,
-    rep_range: '10-12 reps',
-    image_url: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=700&q=80',
-    tutorial_gif: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=700&q=80',
-    tips: 'Ưỡn ngực, giữ lưng thẳng tự nhiên. Kéo thanh đòn về phía xương quai xanh và siết chặt cơ lưng xô ở đáy 1 giây.',
-    approx_calories: 95,
-  },
-  {
-    id: 'ex-3',
-    name: 'Standing Dumbbell Lateral Raise',
-    target_muscle: 'Cơ Vai Giữa (Lateral Deltoid)',
-    secondary_muscles: 'Cơ Cầu Vai (Trapezius)',
-    sets: 4,
-    rep_range: '12-15 reps',
-    image_url: 'https://images.unsplash.com/photo-1574680096145-d05b474e2155?auto=format&fit=crop&w=700&q=80',
-    tutorial_gif: 'https://images.unsplash.com/photo-1574680096145-d05b474e2155?auto=format&fit=crop&w=700&q=80',
-    tips: 'Cùi chỏ hơi cong nhẹ và cố định góc độ. Nâng tạ bằng cách dẫn động từ cùi chỏ lên ngang vai, không nhún người lấy đà.',
-    approx_calories: 70,
-  },
-  {
-    id: 'ex-4',
-    name: 'Rope Tricep Cable Pushdown',
-    target_muscle: 'Cơ Tay Sau (Triceps Brachii)',
-    secondary_muscles: 'Cẳng Tay',
-    sets: 3,
-    rep_range: '12-15 reps',
-    image_url: 'https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?auto=format&fit=crop&w=700&q=80',
-    tutorial_gif: 'https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?auto=format&fit=crop&w=700&q=80',
-    tips: 'Ép chặt cùi chỏ sát mạn sườn trong suốt động tác. Tách nhẹ 2 đầu dây ở điểm duỗi thẳng tay để cô lập đầu ngoài cơ tay sau.',
-    approx_calories: 60,
-  },
-];
+  const {
+    data: sessions = [],
+    isLoading: sessionsLoading,
+    isError: sessionsError,
+    refetch: refetchSessions,
+  } = useWorkoutSessionsQuery(userId);
 
-const standardExercisesDay1: ExerciseItem[] = [
-  {
-    id: 'ex-d1-1',
-    name: 'Barbell Flat Bench Press',
-    target_muscle: 'Cơ Ngực Giữa (Mid Pectorals)',
-    secondary_muscles: 'Cơ Vai Trước, Tay Sau',
-    sets: 4,
-    rep_range: '8-10 reps',
-    image_url: 'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=700&q=80',
-    tutorial_gif: 'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=700&q=80',
-    tips: 'Khóa chặt bả vai vào đệm ghế. Đẩy thanh tạ theo đường cong tự nhiên lên trên ngực.',
-    approx_calories: 120,
-  },
-  {
-    id: 'ex-d1-2',
-    name: 'Overhead Dumbbell Tricep Extension',
-    target_muscle: 'Cơ Tay Sau (Long Head Tricep)',
-    secondary_muscles: 'Cẳng tay',
-    sets: 3,
-    rep_range: '10-12 reps',
-    image_url: 'https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?auto=format&fit=crop&w=700&q=80',
-    tutorial_gif: 'https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?auto=format&fit=crop&w=700&q=80',
-    tips: 'Giữ cùi chỏ hướng lên trần nhà, duỗi thẳng tay ở đỉnh để khóa khớp an toàn.',
-    approx_calories: 80,
-  },
-];
+  const startMutation = useStartWorkoutSessionMutation(userId);
+  const updateProgressMutation = useUpdateSessionProgressMutation(userId);
+  const settleMutation = useSettleWorkoutSessionMutation(userId);
+  const selfReportMutation = useLogSelfReportedWorkoutMutation(userId);
 
-const standardExercisesDay2: ExerciseItem[] = [
-  {
-    id: 'ex-d2-1',
-    name: 'Barbell Back Squat',
-    target_muscle: 'Cơ Đùi Trước & Mông (Quads & Glutes)',
-    secondary_muscles: 'Lưng Dưới, Bắp Chân',
-    sets: 4,
-    rep_range: '6-8 reps',
-    image_url: 'https://images.unsplash.com/photo-1574680096145-d05b474e2155?auto=format&fit=crop&w=700&q=80',
-    tutorial_gif: 'https://images.unsplash.com/photo-1574680096145-d05b474e2155?auto=format&fit=crop&w=700&q=80',
-    tips: 'Gồng chặt cơ bụng (brace core) trước khi hạ người. Đầu gối mở theo hướng mũi bàn chân.',
-    approx_calories: 140,
-  },
-  {
-    id: 'ex-d2-2',
-    name: 'Leg Press (Đạp Đùi)',
-    target_muscle: 'Cơ Đùi Trước (Quadriceps)',
-    secondary_muscles: 'Mông',
-    sets: 4,
-    rep_range: '10-12 reps',
-    image_url: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=700&q=80',
-    tutorial_gif: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=700&q=80',
-    tips: 'Không khóa khớp gối hoàn toàn ở điểm duỗi thẳng để bảo vệ sụn gối.',
-    approx_calories: 110,
-  },
-];
+  const [selectedDayId, setSelectedDayId] = useState<string | null>(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [exerciseSetsMap, setExerciseSetsMap] = useState<Record<string, number>>({});
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [confirmEarlyEnd, setConfirmEarlyEnd] = useState(false);
+  const [lastReceipt, setLastReceipt] = useState<SettlementResult | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [restRemainingSec, setRestRemainingSec] = useState<number>(0);
 
-// 16-Stage Multi-Chapter Saga Tower Road
-const towerStages: TowerDayNode[] = [
-  // Chặng 1: Thức Tỉnh Sức Mạnh
-  {
-    dayNumber: 1,
-    stageName: 'Tầng 1',
-    chapterTitle: 'Chặng 1: Thức Tỉnh Cơ Bắp',
-    focusTitle: 'Upper Body Push (Ngực & Tay Sau)',
-    status: 'completed',
-    stars: 3,
-    expReward: 150,
-    calReward: 200,
-    positionX: 50,
-    exercises: standardExercisesDay1,
-  },
-  {
-    dayNumber: 2,
-    stageName: 'Tầng 2',
-    chapterTitle: 'Chặng 1: Thức Tỉnh Cơ Bắp',
-    focusTitle: 'Lower Body (Đùi & Mông)',
-    status: 'completed',
-    stars: 3,
-    expReward: 180,
-    calReward: 250,
-    positionX: 25,
-    exercises: standardExercisesDay2,
-  },
-  {
-    dayNumber: 3,
-    stageName: 'Tầng 3',
-    chapterTitle: 'Chặng 1: Thức Tỉnh Cơ Bắp',
-    focusTitle: 'Upper Body Push & Pull (Hôm Nay)',
-    status: 'active', // CURRENT DAY!
-    stars: 0,
-    expReward: 200,
-    calReward: 335,
-    positionX: 70,
-    exercises: standardExercisesDay3,
-  },
-  {
-    dayNumber: 4,
-    stageName: 'Tầng 4',
-    chapterTitle: 'Chặng 1: Thức Tỉnh Cơ Bắp',
-    focusTitle: 'Shoulder & Core (Vai & Bụng)',
-    status: 'locked',
-    stars: 0,
-    expReward: 160,
-    calReward: 220,
-    positionX: 35,
-    exercises: standardExercisesDay3,
-  },
-  {
-    dayNumber: 5,
-    stageName: 'Tầng 5',
-    chapterTitle: 'Chặng 1: Thử Thách Boss',
-    focusTitle: '👑 Boss Floor: Full Body Hypertrophy',
-    status: 'locked',
-    stars: 0,
-    isBoss: true,
-    expReward: 350,
-    calReward: 420,
-    positionX: 50,
-    exercises: standardExercisesDay3,
-  },
+  // Active unsettled server-timed session (persists across reloads)
+  const activeSession = useMemo(
+    () =>
+      sessions.find((s) => s.settled_at === null && s.is_timer_session) ?? null,
+    [sessions]
+  );
 
-  // Chặng 2: Khung Thép Tôi Luyện
-  {
-    dayNumber: 6,
-    stageName: 'Tầng 6',
-    chapterTitle: 'Chặng 2: Khung Thép Tôi Luyện',
-    focusTitle: 'Incline Dumbbell Press & Dips',
-    status: 'locked',
-    stars: 0,
-    expReward: 220,
-    calReward: 280,
-    positionX: 75,
-    exercises: standardExercisesDay3,
-  },
-  {
-    dayNumber: 7,
-    stageName: 'Tầng 7',
-    chapterTitle: 'Chặng 2: Khung Thép Tôi Luyện',
-    focusTitle: 'Deadlift Power & Lưng Dưới',
-    status: 'locked',
-    stars: 0,
-    expReward: 260,
-    calReward: 340,
-    positionX: 25,
-    exercises: standardExercisesDay3,
-  },
-  {
-    dayNumber: 8,
-    stageName: 'Tầng 8',
-    chapterTitle: 'Chặng 2: Khung Thép Tôi Luyện',
-    focusTitle: 'Leg Extension & Hamstring Curls',
-    status: 'locked',
-    stars: 0,
-    expReward: 240,
-    calReward: 310,
-    positionX: 65,
-    exercises: standardExercisesDay3,
-  },
-  {
-    dayNumber: 9,
-    stageName: 'Tầng 9',
-    chapterTitle: 'Chặng 2: Khung Thép Tôi Luyện',
-    focusTitle: 'Overhead Military Press',
-    status: 'locked',
-    stars: 0,
-    expReward: 230,
-    calReward: 290,
-    positionX: 30,
-    exercises: standardExercisesDay3,
-  },
-  {
-    dayNumber: 10,
-    stageName: 'Tầng 10',
-    chapterTitle: 'Chặng 2: Thử Thách Boss',
-    focusTitle: '👑 Boss Floor: Siêu Chuỗi Sức Mạnh',
-    status: 'locked',
-    stars: 0,
-    isBoss: true,
-    expReward: 400,
-    calReward: 460,
-    positionX: 50,
-    exercises: standardExercisesDay3,
-  },
+  const settledSessions = useMemo(
+    () => sessions.filter((s) => s.settled_at !== null),
+    [sessions]
+  );
 
-  // Chặng 3: Phá Giới Bứt Phá
-  {
-    dayNumber: 11,
-    stageName: 'Tầng 11',
-    chapterTitle: 'Chặng 3: Phá Giới Bứt Phá',
-    focusTitle: 'Heavy Chest & Cable Fly',
-    status: 'locked',
-    stars: 0,
-    expReward: 280,
-    calReward: 350,
-    positionX: 75,
-    exercises: standardExercisesDay3,
-  },
-  {
-    dayNumber: 12,
-    stageName: 'Tầng 12',
-    chapterTitle: 'Chặng 3: Phá Giới Bứt Phá',
-    focusTitle: 'Weighted Pull-ups & Rows',
-    status: 'locked',
-    stars: 0,
-    expReward: 300,
-    calReward: 370,
-    positionX: 30,
-    exercises: standardExercisesDay3,
-  },
-  {
-    dayNumber: 13,
-    stageName: 'Tầng 13',
-    chapterTitle: 'Chặng 3: Phá Giới Bứt Phá',
-    focusTitle: 'Heavy Squat & Calf Raise',
-    status: 'locked',
-    stars: 0,
-    expReward: 320,
-    calReward: 390,
-    positionX: 65,
-    exercises: standardExercisesDay3,
-  },
-  {
-    dayNumber: 14,
-    stageName: 'Tầng 14',
-    chapterTitle: 'Chặng 3: Phá Giới Bứt Phá',
-    focusTitle: 'Face Pulls & Lateral Blaster',
-    status: 'locked',
-    stars: 0,
-    expReward: 290,
-    calReward: 340,
-    positionX: 35,
-    exercises: standardExercisesDay3,
-  },
-  {
-    dayNumber: 15,
-    stageName: 'Tầng 15',
-    chapterTitle: 'Chặng 3: Rương Báu',
-    focusTitle: '🎁 Rương Báu Tiến Hóa Linh Vật Pet',
-    status: 'locked',
-    stars: 0,
-    isRewardChest: true,
-    expReward: 500,
-    calReward: 500,
-    positionX: 50,
-    exercises: standardExercisesDay3,
-  },
+  // Default selected day: active session's day if running, otherwise first day of active plan
+  const days = activePlan?.workout_days ?? [];
+  const selectedDay: WorkoutDayRow | null = useMemo(() => {
+    if (days.length === 0) return null;
+    if (activeSession?.workout_day_id) {
+      const match = days.find((d) => d.id === activeSession.workout_day_id);
+      if (match) return match;
+    }
+    if (selectedDayId) {
+      const match = days.find((d) => d.id === selectedDayId);
+      if (match) return match;
+    }
+    return days[0];
+  }, [days, activeSession, selectedDayId]);
 
-  // Chặng 4: Đỉnh Cao Thể Lực
-  {
-    dayNumber: 16,
-    stageName: 'Tầng 16',
-    chapterTitle: 'Chặng 4: Đỉnh Cao Thể Lực',
-    focusTitle: '🏆 ĐỈNH THÁP FORMA: Danh Hiệu Chiến Binh',
-    status: 'locked',
-    stars: 0,
-    isBoss: true,
-    expReward: 600,
-    calReward: 600,
-    positionX: 50,
-    exercises: standardExercisesDay3,
-  },
-];
-
-export const WorkoutTab: React.FC<WorkoutTabProps> = ({
-  completedSetsMap,
-  onToggleSet,
-}) => {
-  // Navigation View: 'map' (Candy Crush Tower) OR 'workout' (Tinder/Bumble Exercise Cards)
-  const [viewMode, setViewMode] = useState<'map' | 'workout'>('map');
-  const [selectedDayNode, setSelectedDayNode] = useState<TowerDayNode>(towerStages[2]); // Default to Day 3 active
-
-  // Exercise card carousel index inside workout view
-  const [currentIndex, setCurrentIndex] = useState<number>(0);
-  const [showTutorialModal, setShowTutorialModal] = useState<boolean>(false);
-  const [showListDrawer, setShowListDrawer] = useState<boolean>(false);
-  const [shakeLockedDay, setShakeLockedDay] = useState<number | null>(null);
-
-  // References for Scrollable Card Auto-scroll
-  const mapScrollContainerRef = useRef<HTMLDivElement>(null);
-  const activeNodeRef = useRef<HTMLDivElement>(null);
-
-  const activeExercises = selectedDayNode.exercises;
-  const currentExercise = activeExercises[currentIndex] || activeExercises[0];
-  const completedCount = completedSetsMap[currentExercise?.id] || 0;
-  const isCurrentDone = completedCount >= (currentExercise?.sets || 4);
-
-  // Auto-scroll to Current Active Floor on mount / view switch
+  // Display-only 1-second ticker while a timed session or rest timer is active
   useEffect(() => {
-    if (viewMode === 'map' && activeNodeRef.current) {
-      setTimeout(() => {
-        activeNodeRef.current?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
+    if (!activeSession && restRemainingSec <= 0) return;
+    const interval = setInterval(() => {
+      setNowMs(Date.now());
+      setRestRemainingSec((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [activeSession, restRemainingSec]);
+
+  // Reset local exercise set map when switching sessions or days (hydrated from activeSession.completed_sets if reloaded)
+  useEffect(() => {
+    if (!selectedDay) return;
+    if (activeSession && activeSession.workout_day_id === selectedDay.id) {
+      // Distribute persisted completed_sets across exercises if local map is empty
+      setExerciseSetsMap((prev) => {
+        const currentSum = selectedDay.workout_day_exercises.reduce(
+          (acc, ex) => acc + (prev[ex.id] || 0),
+          0
+        );
+        if (currentSum === activeSession.completed_sets) return prev;
+        let remaining = activeSession.completed_sets;
+        const next: Record<string, number> = {};
+        for (const ex of selectedDay.workout_day_exercises) {
+          const take = Math.min(ex.sets, remaining);
+          next[ex.id] = take;
+          remaining -= take;
+        }
+        return next;
+      });
+    } else if (!activeSession) {
+      setExerciseSetsMap({});
+    }
+  }, [activeSession?.id, activeSession?.completed_sets, selectedDay?.id]);
+
+  // Compute server-anchored elapsed time (display only; server always computes authoritative duration)
+  const elapsedSeconds = activeSession
+    ? Math.max(0, Math.floor((nowMs - Date.parse(activeSession.started_at)) / 1000))
+    : 0;
+  const elapsedMinutes = Math.floor(elapsedSeconds / 60);
+  const isSessionExpired =
+    Boolean(activeSession) && elapsedMinutes > REGIMEN_MAX_MINUTES;
+
+  const prescribedTotalSets = useMemo(() => {
+    if (activeSession && activeSession.total_sets > 0) {
+      return activeSession.total_sets;
+    }
+    if (!selectedDay) return 0;
+    return selectedDay.workout_day_exercises.reduce((sum, ex) => sum + ex.sets, 0);
+  }, [activeSession, selectedDay]);
+
+  const completedSets = useMemo(() => {
+    if (!selectedDay) return activeSession?.completed_sets ?? 0;
+    const localSum = selectedDay.workout_day_exercises.reduce(
+      (sum, ex) => sum + Math.min(ex.sets, exerciseSetsMap[ex.id] || 0),
+      0
+    );
+    return activeSession ? Math.max(localSum, 0) : localSum;
+  }, [selectedDay, exerciseSetsMap, activeSession]);
+
+  const requiredSets =
+    prescribedTotalSets > 0
+      ? Math.ceil(prescribedTotalSets * REGIMEN_SET_THRESHOLD)
+      : 0;
+
+  const meetsVerificationWindow =
+    Boolean(activeSession) &&
+    !isSessionExpired &&
+    elapsedMinutes >= REGIMEN_MIN_MINUTES &&
+    (prescribedTotalSets > 0
+      ? completedSets >= requiredSets
+      : elapsedMinutes >= 20);
+
+  const progressPct = Math.min(
+    100,
+    Math.round((completedSets / Math.max(1, prescribedTotalSets)) * 100)
+  );
+
+  const handleStartTimedSession = async () => {
+    if (!selectedDay || activeSession) return;
+    setActionError(null);
+    setLastReceipt(null);
+    setConfirmEarlyEnd(false);
+    try {
+      await startMutation.mutateAsync({
+        workoutDayId: selectedDay.id,
+        sessionLabel: `${selectedDay.day_name} — ${selectedDay.focus_muscle_group || 'Scheduled Regimen'}`,
+        totalSets: prescribedTotalSets,
+      });
+      setExerciseSetsMap({});
+      setNowMs(Date.now());
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Unable to start timed session.'
+      );
+    }
+  };
+
+  const handleToggleExerciseSet = async (exerciseId: string, setIndex: number) => {
+    if (!selectedDay) return;
+    const current = exerciseSetsMap[exerciseId] || 0;
+    const nextForExercise = setIndex < current ? setIndex : setIndex + 1;
+    const nextMap = { ...exerciseSetsMap, [exerciseId]: nextForExercise };
+    setExerciseSetsMap(nextMap);
+
+    if (activeSession && !isSessionExpired) {
+      setActionError(null);
+      const nextTotalCompleted = selectedDay.workout_day_exercises.reduce(
+        (sum, ex) => sum + Math.min(ex.sets, nextMap[ex.id] || 0),
+        0
+      );
+      try {
+        await updateProgressMutation.mutateAsync({
+          sessionId: activeSession.id,
+          completedSets: nextTotalCompleted,
         });
-      }, 150);
-    }
-  }, [viewMode]);
-
-  const scrollToMyPosition = () => {
-    activeNodeRef.current?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center',
-    });
-  };
-
-  // Touch swipe handling (like Tinder/Bumble: swipe right-to-left to next)
-  const touchStartX = useRef<number>(0);
-  const touchEndX = useRef<number>(0);
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.targetTouches[0].clientX;
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    touchEndX.current = e.changedTouches[0].clientX;
-    const diff = touchStartX.current - touchEndX.current;
-    if (diff > 45) {
-      handleNext();
-    } else if (diff < -45) {
-      handlePrev();
+      } catch (err) {
+        setActionError(
+          err instanceof Error ? err.message : 'Failed to sync set progress.'
+        );
+      }
     }
   };
 
-  const handleNext = () => {
-    if (currentIndex < activeExercises.length - 1) {
-      setCurrentIndex((prev) => prev + 1);
+  const handleSettleSession = async () => {
+    if (!activeSession || settleMutation.isPending) return;
+    setActionError(null);
+    try {
+      const receipt = await settleMutation.mutateAsync({
+        sessionId: activeSession.id,
+      });
+      setLastReceipt(receipt);
+      setConfirmEarlyEnd(false);
+      setRestRemainingSec(0);
+      setExerciseSetsMap({});
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Unable to settle session.'
+      );
     }
   };
 
-  const handlePrev = () => {
-    if (currentIndex > 0) {
-      setCurrentIndex((prev) => prev - 1);
+  const handleLogSelfReported = async () => {
+    if (!selectedDay || activeSession || selfReportMutation.isPending) return;
+    setActionError(null);
+    setLastReceipt(null);
+    try {
+      const logged = await selfReportMutation.mutateAsync({
+        workoutDayId: selectedDay.id,
+        sessionLabel: `${selectedDay.day_name} — ${selectedDay.focus_muscle_group || 'Self-Reported'}`,
+        completedSets: completedSets > 0 ? completedSets : prescribedTotalSets,
+        totalSets: prescribedTotalSets,
+      });
+      setLastReceipt({
+        session_id: logged.id,
+        verification_status: 'self_reported',
+        duration_minutes: 0,
+        settled_at: logged.settled_at ?? new Date().toISOString(),
+        credited_pc: 0,
+        ledger_id: null,
+      });
+      setExerciseSetsMap({});
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Unable to record self-reported log.'
+      );
     }
   };
 
-  const handleSelectDay = (node: TowerDayNode) => {
-    if (node.status === 'locked') {
-      setShakeLockedDay(node.dayNumber);
-      setTimeout(() => setShakeLockedDay(null), 600);
-      return;
-    }
-    setSelectedDayNode(node);
-    setCurrentIndex(0);
-    setViewMode('workout');
-  };
-
-  // ============================================================
-  // VIEW 1: BẢN ĐỒ LEO THÁP LÀ SCROLLABLE CARD (MẶC ĐỊNH)
-  // ============================================================
-  if (viewMode === 'map') {
-    const totalStars = towerStages.reduce((acc, n) => acc + n.stars, 0);
-
+  if (planLoading || sessionsLoading) {
     return (
-      <div className="space-y-3 pb-8">
-        {/* TOWER TOP STATUS BAR */}
-        <div className="forma-card rounded-2xl p-3 border-emerald-500/25 relative overflow-hidden">
-          <div className="flex items-center justify-between pb-2 border-b border-white/5">
-            <div className="flex items-center space-x-2">
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-black text-xs shadow-glow-green">
-                <Trophy className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="text-sm font-black text-white uppercase tracking-wider">
-                  Tháp Sức Mạnh FORMA
-                </h2>
-                <p className="text-[10px] text-gray-400 font-mono">Bản đồ leo tháp độc lập • Cuộn để khám phá</p>
-              </div>
-            </div>
-
-            <div className="flex items-center space-x-1.5 bg-black/60 border border-emerald-500/30 px-2.5 py-1 rounded-xl text-xs font-mono font-bold text-yellow-400">
-              <Star className="w-3.5 h-3.5 fill-yellow-400" />
-              <span>{totalStars} / 48 ⭐</span>
-            </div>
-          </div>
-
-          {/* Quick Action: Resume current stage */}
-          <div className="pt-2.5 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] font-mono text-emerald-400 uppercase font-bold block">
-                • VỊ TRÍ HIỆN TẠI •
-              </span>
-              <span className="text-xs font-bold text-white font-mono">
-                {selectedDayNode.stageName}: {selectedDayNode.focusTitle}
-              </span>
-            </div>
-
-            <button
-              onClick={() => {
-                const active = towerStages.find((s) => s.status === 'active') || towerStages[2];
-                handleSelectDay(active);
-              }}
-              className="py-1.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs uppercase tracking-wider flex items-center space-x-1.5 shadow-glow-green active:scale-95 transition"
-            >
-              <Play className="w-3 h-3 fill-black" />
-              <span>Tập Ngay</span>
-            </button>
-          </div>
-        </div>
-
-        {/* ============================================================ */}
-        {/* SCROLLABLE CARD: BẢN ĐỒ THÁP ĐỘC LẬP (CUỘN MƯỢT MÀ) */}
-        {/* ============================================================ */}
-        <div className="relative forma-card rounded-3xl border-emerald-500/20 overflow-hidden shadow-2xl">
-          
-          {/* Top Banner Hint Inside Card */}
-          <div className="sticky top-0 z-30 bg-[#0F1411]/90 backdrop-blur-md px-4 py-2 border-b border-white/5 flex items-center justify-between">
-            <span className="text-[10px] font-mono text-gray-400">
-              🏰 Cuộn lên để ngắm đỉnh tháp (Tầng 16)
-            </span>
-            
-            {/* Quick jump to active position */}
-            <button
-              onClick={scrollToMyPosition}
-              className="flex items-center space-x-1 text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-lg hover:bg-emerald-500/25 transition active:scale-95"
-            >
-              <Navigation className="w-3 h-3" />
-              <span>Về vị trí Pet</span>
-            </button>
-          </div>
-
-          {/* SCROLLABLE CONTAINER BODY (NO SCROLLBAR) */}
-          <div
-            ref={mapScrollContainerRef}
-            className="overflow-y-auto max-h-[520px] p-4 relative scroll-smooth space-y-4 no-scrollbar"
-            style={{
-              scrollbarWidth: 'none',
-              msOverflowStyle: 'none',
-            }}
-          >
-            {/* Ambient Lighting Background */}
-            <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-
-            {/* Summit Banner at Top of Tower */}
-            <div className="text-center py-4 relative z-10 border-b border-dashed border-emerald-500/30 mb-4">
-              <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-yellow-500/20 border border-yellow-500/40 text-yellow-400 mb-1">
-                <Crown className="w-6 h-6 animate-pulse" />
-              </div>
-              <h3 className="text-xs font-black text-yellow-400 uppercase tracking-widest font-mono">
-                Đỉnh Tháp FORMA (Tầng 16)
-              </h3>
-              <p className="text-[10px] text-gray-400 font-mono">Chinh phục toàn bộ để mở khóa danh hiệu Chiến Binh Tối Thượng</p>
-            </div>
-
-            {/* STAGES NODES: REVERSE ORDER (From Summit Tầng 16 down to Tầng 1 Ground) */}
-            <div className="relative z-10 flex flex-col-reverse space-y-reverse space-y-10 py-4">
-              {towerStages.map((node) => {
-                const isShaking = shakeLockedDay === node.dayNumber;
-                const isActive = node.status === 'active';
-
-                return (
-                  <div
-                    key={node.dayNumber}
-                    ref={isActive ? activeNodeRef : null}
-                    style={{
-                      marginLeft: `${node.positionX - 12}%`,
-                    }}
-                    className={`relative flex flex-col items-center transition-transform duration-300 ${
-                      isShaking ? 'animate-bounce' : ''
-                    }`}
-                  >
-                    {/* PET ON CURRENT ACTIVE STAGE */}
-                    {isActive && (
-                      <div className="absolute -top-12 z-20 flex flex-col items-center animate-bounce">
-                        <div className="bg-black/90 border border-emerald-400 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold text-emerald-400 shadow-glow-green flex items-center space-x-1">
-                          <span>🐉 BẠN Ở ĐÂY</span>
-                        </div>
-                        <div className="w-2 h-2 bg-emerald-400 rotate-45 -mt-1" />
-                      </div>
-                    )}
-
-                    {/* NODE CIRCLE BUTTON */}
-                    <button
-                      onClick={() => handleSelectDay(node)}
-                      className={`relative w-16 h-16 rounded-full flex flex-col items-center justify-center transition-all duration-300 active:scale-95 shadow-xl ${
-                        node.status === 'completed'
-                          ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 text-black border-2 border-emerald-300 shadow-glow-green/50'
-                          : isActive
-                          ? 'bg-emerald-500 text-black border-4 border-white shadow-glow-green animate-pulse ring-4 ring-emerald-500/40'
-                          : node.isRewardChest
-                          ? 'bg-gradient-to-b from-yellow-600 to-amber-800 text-white border-2 border-yellow-400 shadow-lg'
-                          : 'bg-[#151D18] text-gray-500 border-2 border-white/10 opacity-70 hover:opacity-90'
-                      }`}
-                    >
-                      {/* Node Icon / Number */}
-                      {node.status === 'completed' ? (
-                        <Check className="w-7 h-7 stroke-[3] text-black" />
-                      ) : isActive ? (
-                        <Dumbbell className="w-7 h-7 stroke-[2.5] text-black" />
-                      ) : node.isRewardChest ? (
-                        <Gift className="w-6 h-6 text-yellow-300 animate-pulse" />
-                      ) : node.isBoss ? (
-                        <Crown className="w-6 h-6 text-yellow-500" />
-                      ) : (
-                        <Lock className="w-5 h-5 text-gray-500" />
-                      )}
-
-                      {/* Day number badge */}
-                      <span
-                        className={`text-[9px] font-mono font-black ${
-                          node.status === 'completed' || isActive
-                            ? 'text-black'
-                            : 'text-gray-400'
-                        }`}
-                      >
-                        TẦNG {node.dayNumber}
-                      </span>
-                    </button>
-
-                    {/* Stars for completed stages */}
-                    {node.status === 'completed' && (
-                      <div className="flex items-center space-x-0.5 mt-1.5">
-                        {Array.from({ length: 3 }).map((_, idx) => (
-                          <Star key={idx} className="w-3 h-3 fill-yellow-400 text-yellow-400" />
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Stage description pill */}
-                    <div
-                      onClick={() => handleSelectDay(node)}
-                      className={`mt-1.5 px-2.5 py-1 rounded-xl text-center max-w-[160px] cursor-pointer border transition ${
-                        isActive
-                          ? 'bg-black/90 border-emerald-500/50 text-white ring-1 ring-emerald-400/30'
-                          : node.status === 'completed'
-                          ? 'bg-black/60 border-white/10 text-gray-300'
-                          : 'bg-black/40 border-white/5 text-gray-500'
-                      }`}
-                    >
-                      <span className="text-[10px] font-mono font-bold block truncate">
-                        {node.focusTitle}
-                      </span>
-                      <span className="text-[9px] font-mono text-emerald-400">
-                        +{node.expReward} EXP
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Base of Tower footer note */}
-            <div className="text-center py-2 text-[10px] font-mono text-gray-500 border-t border-white/5">
-              • Chân Tháp Khởi Động •
-            </div>
-          </div>
+      <div className="space-y-6" aria-busy="true">
+        <div className="h-20 rounded-editorial bg-aurel-surface border border-aurel-border animate-pulse" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-5 h-72 rounded-editorial bg-aurel-surface border border-aurel-border animate-pulse" />
+          <div className="lg:col-span-7 h-96 rounded-editorial bg-aurel-surface border border-aurel-border animate-pulse" />
         </div>
       </div>
     );
   }
 
-  // ============================================================
-  // VIEW 2: GIAO DIỆN BÀI TẬP HIỆN TẠI (TINDER/BUMBLE CARD STACK)
-  // BẬT KHI USER BẤM VÀO Ô NGÀY TRÊN BẢN ĐỒ
-  // ============================================================
-  return (
-    <div className="space-y-3 pb-8">
-      {/* 1. TOP BAR: BACK TO TOWER MAP + DAY TITLE + LIST BUTTON */}
-      <div className="flex items-center justify-between pb-1">
-        <button
-          onClick={() => setViewMode('map')}
-          className="flex items-center space-x-1.5 py-1.5 px-3 rounded-xl bg-black/60 border border-emerald-500/30 text-emerald-400 text-xs font-mono font-bold hover:bg-emerald-500/15 transition active:scale-95"
+  if (planError || sessionsError) {
+    return (
+      <div className="rounded-editorial border border-aurel-border bg-aurel-surface p-8 text-center space-y-3">
+        <AlertCircle className="w-6 h-6 text-aurel-gold mx-auto" />
+        <h2 className="font-serif text-xl text-aurel-ink">
+          Unable to load The Regimen
+        </h2>
+        <p className="text-sm text-aurel-muted max-w-md mx-auto">
+          We could not retrieve your training schedule or active sessions. Please retry.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            void refetchPlan();
+            void refetchSessions();
+          }}
+          className="gap-1.5"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Bản Đồ Tháp</span>
-        </button>
+          <RefreshCw className="w-3.5 h-3.5" />
+          <span>Retry</span>
+        </Button>
+      </div>
+    );
+  }
 
-        <div className="text-right">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 font-bold block">
-            {selectedDayNode.stageName}
-          </span>
-          <h2 className="text-sm font-black text-white truncate max-w-[190px]">
-            {selectedDayNode.focusTitle}
-          </h2>
+  if (!activePlan || days.length === 0) {
+    return (
+      <div className="rounded-editorial border border-aurel-border bg-aurel-surface p-8 text-center space-y-4">
+        <Dumbbell className="w-6 h-6 text-aurel-gold mx-auto" />
+        <h2 className="font-serif text-2xl text-aurel-ink">
+          No Active Regimen Plan
+        </h2>
+        <p className="text-sm text-aurel-muted max-w-md mx-auto">
+          Complete your Private Intake to initialize your bespoke AUREL training split and unlock server-timed Prestige Credit sessions.
+        </p>
+        <Button
+          variant="default"
+          onClick={() => setShowOnboardingModal(true)}
+        >
+          Open Private Intake
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-aurel-border pb-5">
+        <div>
+          <p className="text-[11px] uppercase tracking-luxury text-aurel-gold">
+            {activePlan.split_name} · {activePlan.days_per_week} Days / Week
+          </p>
+          <h1 className="font-serif text-3xl sm:text-4xl text-aurel-ink mt-1">
+            The Regimen
+          </h1>
+          <p className="text-sm text-aurel-muted mt-1">
+            Server-timed discipline, settled with cryptographic integrity.
+          </p>
         </div>
 
-        {/* LIST ICON BUTTON TO OPEN EXERCISE DRAWER */}
-        <button
-          onClick={() => setShowListDrawer(true)}
-          className="p-2 rounded-xl bg-black/50 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/15 transition shadow-glow-green/20"
-          title="Xem danh sách bài tập"
-        >
-          <List className="w-4 h-4 stroke-[2.5]" />
-        </button>
+        <div className="aurel-card rounded-xl px-4 py-2.5 inline-flex items-center gap-4 self-start sm:self-auto">
+          <div>
+            <p className="text-[10px] uppercase tracking-editorial text-aurel-muted">
+              Prescribed Sets
+            </p>
+            <p
+              data-testid="regimen-set-progress"
+              className="font-serif text-lg text-aurel-gold tabular-figures leading-tight"
+            >
+              {completedSets} / {prescribedTotalSets} Sets
+            </p>
+          </div>
+          <div className="w-px h-7 bg-aurel-border" />
+          <span className="font-serif text-xl text-aurel-ink tabular-figures">
+            {progressPct}%
+          </span>
+        </div>
       </div>
 
-      {/* 2. TINDER / BUMBLE STYLE CARD */}
-      <div
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        className={`relative w-full h-[520px] rounded-3xl overflow-hidden border transition-all duration-300 flex flex-col justify-between shadow-2xl ${
-          isCurrentDone
-            ? 'border-emerald-500 shadow-glow-green/30'
-            : 'border-emerald-500/20'
-        }`}
-      >
-        {/* Background Exercise Photo */}
-        <img
-          src={currentExercise.image_url}
-          alt={currentExercise.name}
-          className="absolute inset-0 w-full h-full object-cover select-none"
-        />
-
-        {/* Gradient overlays for readability */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-black/60 pointer-events-none" />
-
-        {/* TOP OVERLAY: PROGRESS TRACK (SỐ BÀI ĐÃ TẬP / TỔNG BÀI - TINDER/STORY STYLE) */}
-        <div className="relative z-10 p-4 space-y-2">
-          {/* Segmented Progress Track bars */}
-          <div className="grid grid-cols-4 gap-1.5 w-full">
-            {activeExercises.map((ex, idx) => {
-              const isExDone = (completedSetsMap[ex.id] || 0) >= ex.sets;
-              const isCurrent = idx === currentIndex;
-              return (
-                <div
-                  key={ex.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setCurrentIndex(idx);
-                  }}
-                  className="h-1.5 rounded-full overflow-hidden bg-white/20 cursor-pointer"
-                >
-                  <div
-                    className={`h-full transition-all duration-300 ${
-                      isExDone
-                        ? 'bg-emerald-400 w-full'
-                        : isCurrent
-                        ? 'bg-white w-full'
-                        : 'w-0'
-                    }`}
-                  />
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Progress Track Title: Bài X / Y */}
-          <div className="flex items-center justify-between text-xs font-mono">
-            <span className="text-emerald-400 font-extrabold bg-black/60 px-2.5 py-0.5 rounded-lg border border-emerald-500/30">
-              BÀI {currentIndex + 1} / {activeExercises.length}
-            </span>
-            <span className="text-gray-300 font-semibold bg-black/60 px-2.5 py-0.5 rounded-lg border border-white/10">
-              {Object.values(completedSetsMap).filter((c) => c >= 3).length} / {activeExercises.length} bài xong
-            </span>
-          </div>
-        </div>
-
-        {/* BOTTOM OVERLAY: BUMBLE / TINDER STYLE ESSENTIAL INFO & SETS TICK BOXES */}
-        <div className="relative z-10 p-5 space-y-3.5 bg-gradient-to-t from-black via-black/90 to-transparent pt-8">
-          
-          {/* Exercise Title & Info Trigger */}
-          <div
-            onClick={() => setShowTutorialModal(true)}
-            className="cursor-pointer group flex items-start justify-between gap-3"
+      {/* Inline Action Error */}
+      {actionError && (
+        <div
+          role="alert"
+          data-testid="regimen-error-banner"
+          className="rounded-xl border border-red-500/35 bg-red-950/30 px-4 py-3 flex items-center justify-between gap-3 text-xs text-red-200"
+        >
+          <span className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+            <span>{actionError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-red-300 hover:text-white uppercase tracking-editorial text-[10px]"
           >
-            <div className="flex-1">
-              <h3 className="text-2xl font-black text-white leading-tight group-hover:text-emerald-400 transition">
-                {currentExercise.name}
-              </h3>
-              <p className="text-xs font-mono text-emerald-400 font-bold mt-1 flex items-center space-x-1">
-                <span>Mục tiêu: {currentExercise.rep_range}</span>
-                <span>•</span>
-                <span className="underline text-gray-300 flex items-center">
-                  Xem Tutorial <ChevronRight className="w-3.5 h-3.5 ml-0.5 inline" />
-                </span>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Settlement Receipt Banner */}
+      {lastReceipt && (
+        <div
+          data-testid="settlement-receipt"
+          className={cn(
+            'rounded-editorial border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4',
+            lastReceipt.verification_status === 'verified_timer'
+              ? 'bg-gradient-to-r from-[#231A14] to-[#17110D] border-aurel-gold/50 shadow-aurel-gold'
+              : 'bg-aurel-surface border-aurel-border'
+          )}
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className={cn(
+                'w-9 h-9 rounded-full border flex items-center justify-center shrink-0 mt-0.5',
+                lastReceipt.verification_status === 'verified_timer'
+                  ? 'border-aurel-gold/50 bg-aurel-gold/15 text-aurel-gold'
+                  : 'border-aurel-border bg-aurel-elevated text-aurel-muted'
+              )}
+            >
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-luxury text-aurel-gold">
+                {lastReceipt.verification_status === 'verified_timer'
+                  ? 'Verified Timer Settlement'
+                  : 'Self-Reported Archive'}
+              </p>
+              <h2 className="font-serif text-xl text-aurel-ink mt-0.5">
+                {lastReceipt.credited_pc > 0
+                  ? `+${formatPC(lastReceipt.credited_pc)} PC Credited to The Black Card`
+                  : lastReceipt.verification_status === 'verified_timer'
+                  ? 'Session Settled · Daily Workout Privilege Already Claimed'
+                  : 'Session Archived · 0 PC'}
+              </h2>
+              <p className="text-xs text-aurel-muted mt-1 tabular-figures">
+                {lastReceipt.verification_status === 'verified_timer'
+                  ? `Server-verified duration: ${lastReceipt.duration_minutes} min.`
+                  : 'Self-reported or outside the 10–240 min / 75% set verification window. Self-reported logs do not earn Prestige Credits.'}
               </p>
             </div>
-
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowTutorialModal(true);
-              }}
-              className="p-2.5 rounded-2xl bg-white/10 hover:bg-emerald-500/20 text-white border border-white/20 transition shrink-0"
-              title="Xem tutorial và nhóm cơ tác động"
-            >
-              <Info className="w-5 h-5" />
-            </button>
           </div>
 
-          {/* SETS TICK BOXES: Set 1, Set 2, Set 3, Set 4 */}
-          <div className="space-y-1.5 pt-1">
-            <div className="flex justify-between items-center text-xs font-mono text-gray-300">
-              <span className="text-gray-400">Đánh dấu Set hoàn thành:</span>
-              <span className={isCurrentDone ? 'text-emerald-400 font-bold' : 'text-white'}>
-                {completedCount} / {currentExercise.sets} Sets
-              </span>
-            </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setLastReceipt(null)}
+            className="self-end sm:self-center text-aurel-muted hover:text-aurel-ink"
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
 
-            <div className="grid grid-cols-4 gap-2">
-              {Array.from({ length: currentExercise.sets }).map((_, sIdx) => {
-                const isSetDone = sIdx < completedCount;
+      {/* Desktop Split View / Mobile Switch View */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT COLUMN: SCHEDULED DAYS + RECENT SESSIONS */}
+        <section
+          className={`lg:col-span-5 space-y-5 ${
+            mobileDetailOpen ? 'hidden lg:block' : 'block'
+          }`}
+        >
+          <div className="space-y-3">
+            <p className="text-[11px] uppercase tracking-editorial text-aurel-muted px-1">
+              Scheduled Protocol
+            </p>
+            <div className="space-y-2.5">
+              {days.map((day) => {
+                const isSelected = selectedDay?.id === day.id;
+                const isActiveDay = activeSession?.workout_day_id === day.id;
+                const dayTotalSets = day.workout_day_exercises.reduce(
+                  (s, e) => s + e.sets,
+                  0
+                );
+                const settledCount = settledSessions.filter(
+                  (s) => s.workout_day_id === day.id
+                ).length;
+
                 return (
                   <button
-                    key={sIdx}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleSet(currentExercise.id, sIdx + 1);
+                    key={day.id}
+                    type="button"
+                    disabled={Boolean(activeSession && !isActiveDay)}
+                    onClick={() => {
+                      setSelectedDayId(day.id);
+                      setMobileDetailOpen(true);
                     }}
-                    className={`py-3 rounded-2xl text-xs font-mono font-extrabold flex flex-col items-center justify-center space-y-1 border transition active:scale-95 ${
-                      isSetDone
-                        ? 'bg-emerald-500 text-black border-emerald-400 shadow-glow-green'
-                        : 'bg-black/60 text-gray-300 border-white/20 hover:border-emerald-400'
-                    }`}
+                    data-testid={`regimen-day-${day.day_number}`}
+                    className={cn(
+                      'w-full text-left rounded-card p-4 border transition-all duration-300 ease-aurel flex items-center justify-between gap-3',
+                      isSelected
+                        ? 'bg-aurel-elevated border-aurel-gold/50 shadow-aurel-gold'
+                        : activeSession && !isActiveDay
+                        ? 'bg-aurel-surface/50 border-aurel-border/50 opacity-55 cursor-not-allowed'
+                        : 'aurel-card aurel-card-hover'
+                    )}
                   >
-                    <div className="flex items-center space-x-1">
-                      {isSetDone ? (
-                        <Check className="w-4 h-4 stroke-[3]" />
-                      ) : (
-                        <span className="w-2.5 h-2.5 rounded-full bg-white/30" />
-                      )}
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div
+                        className={cn(
+                          'w-9 h-9 rounded-full border flex items-center justify-center shrink-0 text-xs tabular-figures',
+                          isActiveDay
+                            ? 'bg-aurel-gold text-aurel-espresso border-aurel-gold font-semibold'
+                            : settledCount > 0
+                            ? 'bg-aurel-gold/15 text-aurel-gold border-aurel-gold/45'
+                            : 'bg-aurel-bg text-aurel-muted border-aurel-border'
+                        )}
+                      >
+                        {isActiveDay ? (
+                          <Timer className="w-4 h-4" />
+                        ) : settledCount > 0 ? (
+                          <Check className="w-4 h-4" />
+                        ) : (
+                          <span>0{day.day_number}</span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="font-serif text-base text-aurel-ink truncate">
+                            {day.day_name}
+                          </p>
+                          {isActiveDay && (
+                            <span className="px-2 py-0.5 rounded-full bg-aurel-gold/15 border border-aurel-gold/40 text-[9px] uppercase tracking-editorial text-aurel-goldHighlight">
+                              Live
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-aurel-muted truncate mt-0.5">
+                          {day.focus_muscle_group || 'Scheduled Training'}
+                        </p>
+                        <p className="text-[10px] text-aurel-muted/80 mt-1 tabular-figures">
+                          {day.workout_day_exercises.length} exercises · {dayTotalSets} sets
+                        </p>
+                      </div>
                     </div>
-                    <span>SET {sIdx + 1}</span>
+                    <ChevronRight className="w-4 h-4 text-aurel-muted shrink-0" />
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Swipe indicator bar */}
-          <div className="pt-2 flex items-center justify-between text-xs font-mono text-gray-400">
-            <button
-              onClick={handlePrev}
-              disabled={currentIndex === 0}
-              className="px-2 py-1 text-gray-400 hover:text-white disabled:opacity-20 flex items-center space-x-1"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Trước</span>
-            </button>
-
-            <span className="text-[10px] text-gray-300">
-              {isCurrentDone ? '🎉 Xong! Vuốt sang trái để qua bài' : 'Vuốt sang trái để chuyển bài ➔'}
-            </span>
-
-            <button
-              onClick={handleNext}
-              disabled={currentIndex === activeExercises.length - 1}
-              className={`px-3 py-1 rounded-xl font-bold flex items-center space-x-1 transition ${
-                isCurrentDone && currentIndex < activeExercises.length - 1
-                  ? 'bg-emerald-500 text-black shadow-glow-green animate-pulse'
-                  : 'text-gray-400 hover:text-white disabled:opacity-20'
-              }`}
-            >
-              <span>Sau</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. TUTORIAL & MUSCLE INFO MODAL (OPENS WHEN CLICKING THE CARD) */}
-      {showTutorialModal && (
-        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-xl flex flex-col justify-end sm:justify-center items-center p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-[#0F1411] border border-emerald-500/30 rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl flex flex-col max-h-[88vh] overflow-y-auto space-y-4">
-            
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <div className="flex items-center space-x-2">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
-                  <BookOpen className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[10px] font-mono text-emerald-400 font-bold uppercase">
-                    TUTORIAL & THÔNG TIN BÀI TẬP
-                  </span>
-                  <h3 className="text-base font-extrabold text-white truncate max-w-[240px]">
-                    {currentExercise.name}
-                  </h3>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setShowTutorialModal(false)}
-                className="p-1.5 rounded-lg bg-white/5 text-gray-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Tutorial GIF / Media Container */}
-            <div className="relative w-full h-48 rounded-2xl overflow-hidden bg-black border border-white/10">
-              <img
-                src={currentExercise.tutorial_gif}
-                alt={currentExercise.name}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute top-2 left-2 bg-black/70 px-2 py-0.5 rounded text-[10px] font-mono text-emerald-400 border border-emerald-500/30">
-                GIF Minh Họa Kỹ Thuật
-              </div>
-            </div>
-
-            {/* Muscle Groups Information */}
-            <div className="bg-black/40 rounded-2xl p-3.5 border border-white/5 space-y-2">
-              <span className="text-xs font-mono font-bold text-emerald-400 uppercase tracking-wider block">
-                Nhóm Cơ Tác Động
-              </span>
-
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-gray-400">Cơ chính (Target Muscle):</span>
-                <span className="font-bold text-white font-mono">{currentExercise.target_muscle}</span>
-              </div>
-
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-gray-400">Cơ phụ trợ (Secondary):</span>
-                <span className="font-bold text-gray-300 font-mono">{currentExercise.secondary_muscles}</span>
-              </div>
-            </div>
-
-            {/* Pro Training Tips */}
-            <div className="bg-emerald-500/10 rounded-2xl p-3.5 border border-emerald-500/20 space-y-1.5">
-              <div className="flex items-center space-x-1.5 text-emerald-400">
-                <Lightbulb className="w-4 h-4" />
-                <span className="text-xs font-mono font-bold uppercase tracking-wider">
-                  Mẹo Huấn Luyện Viên AI
-                </span>
-              </div>
-              <p className="text-xs text-gray-200 leading-relaxed font-sans">
-                {currentExercise.tips}
+          {/* Recent Settled Sessions */}
+          <div className="space-y-3 pt-2">
+            <div className="flex items-center gap-2 px-1">
+              <History className="w-3.5 h-3.5 text-aurel-gold" />
+              <p className="text-[11px] uppercase tracking-editorial text-aurel-muted">
+                Recent Sessions ({settledSessions.length})
               </p>
             </div>
 
-            {/* Done Button */}
-            <button
-              onClick={() => setShowTutorialModal(false)}
-              className="w-full py-3 rounded-2xl bg-emerald-500 text-black font-extrabold text-xs uppercase tracking-wider hover:bg-emerald-400 transition"
-            >
-              Đã Hiểu • Bắt Đầu Tập
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 4. LIST DRAWER: LIST OF ALL EXERCISES */}
-      {showListDrawer && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex flex-col justify-end animate-in fade-in duration-200">
-          <div className="w-full max-w-md mx-auto bg-[#0F1411] border-t border-emerald-500/30 rounded-t-3xl p-5 shadow-2xl space-y-4 max-h-[80vh] overflow-y-auto">
-            
-            {/* Drawer Header */}
-            <div className="flex items-center justify-between pb-2 border-b border-white/10">
-              <div className="flex items-center space-x-2">
-                <Dumbbell className="w-5 h-5 text-emerald-400" />
-                <span className="text-sm font-bold text-white uppercase tracking-wider">
-                  Danh Sách Bài Hôm Nay ({activeExercises.length})
-                </span>
+            {settledSessions.length === 0 ? (
+              <div className="rounded-card border border-aurel-border bg-aurel-surface p-4 text-xs text-aurel-muted">
+                No settled sessions recorded yet. Start a server-timed session to earn Prestige Credits.
               </div>
-
-              <button
-                onClick={() => setShowListDrawer(false)}
-                className="p-1 rounded-lg bg-white/5 text-gray-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* List items */}
-            <div className="space-y-2">
-              {activeExercises.map((ex, idx) => {
-                const count = completedSetsMap[ex.id] || 0;
-                const done = count >= ex.sets;
-                const isSelected = idx === currentIndex;
-
-                return (
-                  <div
-                    key={ex.id}
-                    onClick={() => {
-                      setCurrentIndex(idx);
-                      setShowListDrawer(false);
-                    }}
-                    className={`p-3 rounded-2xl border flex items-center justify-between cursor-pointer transition ${
-                      isSelected
-                        ? 'bg-emerald-500/15 border-emerald-400'
-                        : done
-                        ? 'bg-black/40 border-emerald-500/30 opacity-75'
-                        : 'bg-black/30 border-white/5 hover:border-white/20'
-                    }`}
+            ) : (
+              <ul className="space-y-2" data-testid="recent-sessions-list">
+                {settledSessions.slice(0, 6).map((s) => (
+                  <li
+                    key={s.id}
+                    data-testid="recent-session-row"
+                    className="rounded-xl border border-aurel-border bg-aurel-surface px-4 py-3 flex items-center justify-between gap-3"
                   >
-                    <div className="flex items-center space-x-3 min-w-0">
-                      <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center font-mono font-bold text-xs shrink-0 ${
-                          done
-                            ? 'bg-emerald-500 text-black'
-                            : isSelected
-                            ? 'bg-white text-black'
-                            : 'bg-white/10 text-gray-400'
-                        }`}
-                      >
-                        {done ? <Check className="w-4 h-4 stroke-[3]" /> : idx + 1}
-                      </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-aurel-ink truncate">
+                        {s.session_label || 'Regimen Session'}
+                      </p>
+                      <p className="text-[10px] text-aurel-muted mt-0.5 tabular-figures">
+                        {s.session_date} · {s.completed_sets}/{s.total_sets} sets
+                        {s.duration_minutes !== null ? ` · ${s.duration_minutes} min` : ''}
+                      </p>
+                    </div>
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 rounded-full border text-[9px] uppercase tracking-editorial shrink-0',
+                        s.verification_status === 'verified_timer'
+                          ? 'border-aurel-gold/45 bg-aurel-gold/10 text-aurel-goldHighlight'
+                          : 'border-aurel-border bg-aurel-elevated text-aurel-muted'
+                      )}
+                    >
+                      {s.verification_status === 'verified_timer'
+                        ? 'Verified'
+                        : 'Self-Reported'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
 
-                      <div className="min-w-0">
-                        <h4 className="text-xs font-bold text-white truncate">{ex.name}</h4>
-                        <p className="text-[10px] text-gray-400 font-mono mt-0.5">
-                          {ex.sets} sets • {ex.rep_range}
-                        </p>
-                      </div>
+        {/* RIGHT COLUMN: ACTIVE SERVER-TIMED SESSION + EXERCISE CHECKLIST */}
+        <section
+          className={`lg:col-span-7 space-y-5 ${
+            mobileDetailOpen ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => setMobileDetailOpen(false)}
+            className="lg:hidden inline-flex items-center gap-1.5 text-xs uppercase tracking-editorial text-aurel-gold"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Schedule</span>
+          </button>
+
+          {selectedDay && (
+            <>
+              {/* SERVER-TIMED SESSION CONTROL CARD */}
+              <div
+                data-testid="session-control-card"
+                className="rounded-editorial border border-aurel-border bg-aurel-surface p-5 sm:p-6 space-y-4"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-luxury text-aurel-gold">
+                      {selectedDay.day_name}
+                    </p>
+                    <h2 className="font-serif text-2xl text-aurel-ink mt-0.5">
+                      {selectedDay.focus_muscle_group || 'Scheduled Regimen'}
+                    </h2>
+                    <p className="text-xs text-aurel-muted mt-1">
+                      {activeSession
+                        ? isSessionExpired
+                          ? 'Session exceeded 240-minute verification window.'
+                          : `Server timer active · Target: ${REGIMEN_MIN_MINUTES}–${REGIMEN_MAX_MINUTES} min & ≥ ${requiredSets}/${prescribedTotalSets} sets.`
+                        : `Complete a server-timed session (${REGIMEN_MIN_MINUTES}–${REGIMEN_MAX_MINUTES} min, ≥ 75% sets) to earn +120 PC once per local day.`}
+                    </p>
+                  </div>
+
+                  {activeSession && (
+                    <div className="text-left sm:text-right shrink-0">
+                      <p className="text-[10px] uppercase tracking-editorial text-aurel-muted">
+                        Server Elapsed
+                      </p>
+                      <p
+                        data-testid="active-session-timer"
+                        className={cn(
+                          'font-serif text-3xl tabular-figures leading-none mt-1',
+                          isSessionExpired ? 'text-red-400' : 'text-aurel-goldHighlight'
+                        )}
+                      >
+                        {formatElapsedMMSS(elapsedSeconds)}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Active Progress Bar + Rest Timer */}
+                {activeSession && !isSessionExpired && (
+                  <div className="space-y-3 pt-1">
+                    <div className="h-1.5 w-full rounded-full bg-aurel-elevated overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-aurel-gold to-aurel-goldHighlight transition-all duration-300"
+                        style={{ width: `${progressPct}%` }}
+                      />
                     </div>
 
-                    <div className="text-right shrink-0">
-                      <span className="text-[11px] font-mono font-bold text-emerald-400">
-                        {count}/{ex.sets}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-aurel-muted">
+                      <span className="tabular-figures">
+                        {updateProgressMutation.isPending
+                          ? 'Syncing progress...'
+                          : `${completedSets} of ${prescribedTotalSets} sets saved (${requiredSets} required)`}
                       </span>
+
+                      <div className="flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-aurel-gold" />
+                        {restRemainingSec > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => setRestRemainingSec(0)}
+                            className="px-2.5 py-0.5 rounded-full bg-aurel-gold/15 border border-aurel-gold/40 text-aurel-goldHighlight tabular-figures"
+                          >
+                            Rest {formatElapsedMMSS(restRemainingSec)} · Clear
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] uppercase tracking-editorial">
+                              Rest:
+                            </span>
+                            {[60, 90, 120].map((sec) => (
+                              <button
+                                key={sec}
+                                type="button"
+                                onClick={() => setRestRemainingSec(sec)}
+                                className="px-2 py-0.5 rounded-md border border-aurel-border bg-aurel-bg hover:border-aurel-gold/40 text-[10px] text-aurel-ink tabular-figures"
+                              >
+                                {sec}s
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                )}
 
-            {/* Close button */}
-            <button
-              onClick={() => setShowListDrawer(false)}
-              className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-mono text-xs uppercase tracking-wider"
-            >
-              Đóng Danh Sách
-            </button>
-          </div>
-        </div>
-      )}
+                {/* Action Buttons */}
+                {!activeSession ? (
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <Button
+                      variant="default"
+                      onClick={handleStartTimedSession}
+                      disabled={startMutation.isPending}
+                      data-testid="start-timed-session-btn"
+                      className="gap-2"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>
+                        {startMutation.isPending
+                          ? 'Starting Session...'
+                          : 'Start Timed Session'}
+                      </span>
+                    </Button>
+
+                    <Button
+                      variant="outline"
+                      onClick={handleLogSelfReported}
+                      disabled={selfReportMutation.isPending}
+                      data-testid="log-self-reported-btn"
+                      className="gap-2 text-aurel-muted hover:text-aurel-ink"
+                    >
+                      <span>
+                        {selfReportMutation.isPending
+                          ? 'Archiving...'
+                          : 'Log Self-Reported (0 PC)'}
+                      </span>
+                    </Button>
+                  </div>
+                ) : isSessionExpired ? (
+                  <div className="rounded-xl border border-red-500/30 bg-red-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <p className="text-xs text-red-200">
+                      This session exceeded the 240-minute verification window. Archive it as Self-Reported (0 PC) to begin a new session.
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleSettleSession}
+                      disabled={settleMutation.isPending}
+                      data-testid="close-expired-session-btn"
+                      className="shrink-0"
+                    >
+                      {settleMutation.isPending
+                        ? 'Closing...'
+                        : 'Close Expired Session (0 PC)'}
+                    </Button>
+                  </div>
+                ) : confirmEarlyEnd && !meetsVerificationWindow ? (
+                  <div
+                    data-testid="early-end-confirmation"
+                    className="rounded-xl border border-aurel-gold/35 bg-aurel-bg p-4 space-y-3"
+                  >
+                    <p className="text-xs text-aurel-ink leading-relaxed">
+                      Ending now ({elapsedMinutes} min, {completedSets}/{prescribedTotalSets} sets) does not meet the 10-minute and 75% set threshold. The session will be archived as{' '}
+                      <strong className="text-aurel-gold">Self-Reported (0 PC)</strong>.
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleSettleSession}
+                        disabled={settleMutation.isPending}
+                        data-testid="confirm-early-settle-btn"
+                      >
+                        {settleMutation.isPending
+                          ? 'Archiving...'
+                          : 'Confirm Archive (0 PC)'}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setConfirmEarlyEnd(false)}
+                      >
+                        Continue Training
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    {meetsVerificationWindow ? (
+                      <Button
+                        variant="default"
+                        onClick={handleSettleSession}
+                        disabled={settleMutation.isPending}
+                        data-testid="settle-session-btn"
+                        className="gap-2"
+                      >
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>
+                          {settleMutation.isPending
+                            ? 'Settling Session...'
+                            : 'Settle Verified Session'}
+                        </span>
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        onClick={() => setConfirmEarlyEnd(true)}
+                        disabled={settleMutation.isPending}
+                        data-testid="end-early-btn"
+                        className="gap-2 text-aurel-muted hover:text-aurel-ink"
+                      >
+                        <Square className="w-3.5 h-3.5" />
+                        <span>End Session Early (0 PC)</span>
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* EXERCISE CHECKLIST */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <p className="text-[11px] uppercase tracking-editorial text-aurel-muted">
+                    Prescribed Movements
+                  </p>
+                  {!activeSession && (
+                    <span className="text-[10px] uppercase tracking-editorial text-aurel-muted">
+                      Start timer to record verified sets
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  {selectedDay.workout_day_exercises.map((exercise, idx) => {
+                    const doneSets = exerciseSetsMap[exercise.id] || 0;
+                    const isComplete = doneSets >= exercise.sets;
+
+                    return (
+                      <div
+                        key={exercise.id}
+                        data-testid={`exercise-card-${idx}`}
+                        className={cn(
+                          'rounded-card border p-4 sm:p-5 transition-colors space-y-3',
+                          isComplete
+                            ? 'bg-aurel-elevated/80 border-aurel-gold/45'
+                            : 'aurel-card'
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[10px] uppercase tracking-editorial text-aurel-gold">
+                              {exercise.target_muscle || 'Primary Focus'}
+                            </p>
+                            <h3 className="font-serif text-lg text-aurel-ink mt-0.5">
+                              {exercise.exercise_name}
+                            </h3>
+                            <p className="text-xs text-aurel-muted mt-0.5 tabular-figures">
+                              {exercise.sets} sets · {exercise.rep_range || '8–12'} reps
+                            </p>
+                          </div>
+
+                          <span className="text-xs text-aurel-gold tabular-figures shrink-0">
+                            {doneSets}/{exercise.sets}
+                          </span>
+                        </div>
+
+                        {/* Set Checkboxes */}
+                        <div className="flex flex-wrap gap-2">
+                          {Array.from({ length: exercise.sets }).map((_, setIdx) => {
+                            const checked = setIdx < doneSets;
+                            return (
+                              <button
+                                key={setIdx}
+                                type="button"
+                                disabled={!activeSession || isSessionExpired}
+                                onClick={() =>
+                                  handleToggleExerciseSet(exercise.id, setIdx)
+                                }
+                                data-testid={`set-btn-${idx}-${setIdx}`}
+                                aria-label={`${exercise.exercise_name} Set ${setIdx + 1}`}
+                                aria-pressed={checked}
+                                className={cn(
+                                  'px-3.5 py-2 rounded-lg border text-xs font-medium tabular-figures transition-all flex items-center gap-1.5',
+                                  checked
+                                    ? 'bg-aurel-gold text-aurel-espresso border-aurel-gold'
+                                    : activeSession && !isSessionExpired
+                                    ? 'bg-aurel-bg border-aurel-border text-aurel-ink hover:border-aurel-gold/50'
+                                    : 'bg-aurel-bg/50 border-aurel-border/50 text-aurel-muted opacity-60 cursor-not-allowed'
+                                )}
+                              >
+                                {checked && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                                <span>Set {setIdx + 1}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
     </div>
   );
 };

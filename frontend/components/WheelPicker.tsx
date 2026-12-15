@@ -3,40 +3,29 @@
 import React, { useRef, useEffect } from 'react';
 
 interface WheelPickerProps {
-  min: number;
-  max: number;
-  step?: number;
+  items: number[];
   value: number;
-  unit?: string;
   onChange: (val: number) => void;
+  unit?: string;
   label?: string;
 }
 
 export const WheelPicker: React.FC<WheelPickerProps> = ({
-  min,
-  max,
-  step = 1,
+  items,
   value,
-  unit = '',
   onChange,
+  unit = '',
   label,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const items: number[] = [];
-  for (let i = min; i <= max; i += step) {
-    items.push(i);
-  }
-
-  const itemHeight = 44; // px per item
+  const itemHeight = 40;
 
   useEffect(() => {
-    if (containerRef.current) {
-      const index = items.indexOf(value);
-      if (index !== -1) {
-        containerRef.current.scrollTop = index * itemHeight;
-      }
+    const index = items.indexOf(value);
+    if (index !== -1 && containerRef.current) {
+      containerRef.current.scrollTop = index * itemHeight;
     }
-  }, []);
+  }, [items, value]);
 
   const handleScroll = () => {
     if (!containerRef.current) return;
@@ -51,40 +40,49 @@ export const WheelPicker: React.FC<WheelPickerProps> = ({
   };
 
   return (
-    <div className="flex flex-col items-center">
-      {label && <span className="text-xs font-semibold text-gray-400 mb-1">{label}</span>}
-      <div className="relative w-full h-[132px] overflow-hidden rounded-2xl bg-white/[0.03] border border-white/10">
-        {/* Selected target zone indicator */}
-        <div className="absolute top-[44px] left-0 right-0 h-[44px] bg-emerald-500/15 border-y border-emerald-500/30 pointer-events-none z-10 flex items-center justify-end pr-4">
-          {unit && <span className="text-xs font-mono font-bold text-emerald-400">{unit}</span>}
-        </div>
+    <div className="flex flex-col items-center w-full">
+      {label && (
+        <span className="text-[10px] uppercase tracking-editorial text-aurel-muted mb-1.5">
+          {label}
+        </span>
+      )}
+      <div className="relative w-full h-[120px] rounded-xl bg-aurel-bg border border-aurel-border overflow-hidden">
+        <div className="pointer-events-none absolute top-[40px] left-2 right-2 h-[40px] rounded-lg border border-aurel-gold/40 bg-aurel-gold/10 z-10" />
 
-        {/* Scrollable list */}
         <div
           ref={containerRef}
           onScroll={handleScroll}
-          className="wheel-container h-full overflow-y-scroll py-[44px] px-2 text-center"
+          className="h-full overflow-y-scroll wheel-container no-scrollbar relative z-20"
+          style={{ paddingTop: `${itemHeight}px`, paddingBottom: `${itemHeight}px` }}
         >
-          {items.map((item) => (
-            <div
-              key={item}
-              onClick={() => {
-                const index = items.indexOf(item);
-                if (containerRef.current) {
-                  containerRef.current.scrollTo({ top: index * itemHeight, behavior: 'smooth' });
-                }
-                onChange(item);
-              }}
-              className={`wheel-item h-[44px] flex items-center justify-center font-mono text-base transition-colors cursor-pointer ${
-                item === value ? 'text-white font-extrabold text-xl' : 'text-gray-500 hover:text-gray-300'
-              }`}
-            >
-              {item}
-            </div>
-          ))}
+          {items.map((item) => {
+            const isSelected = item === value;
+            return (
+              <div
+                key={item}
+                onClick={() => {
+                  onChange(item);
+                  const index = items.indexOf(item);
+                  if (containerRef.current) {
+                    containerRef.current.scrollTo({
+                      top: index * itemHeight,
+                      behavior: 'smooth',
+                    });
+                  }
+                }}
+                style={{ height: `${itemHeight}px` }}
+                className={`wheel-item flex items-center justify-center cursor-pointer transition-all tabular-figures ${
+                  isSelected
+                    ? 'font-serif text-lg text-aurel-gold font-semibold'
+                    : 'text-xs text-aurel-muted/70'
+                }`}
+              >
+                {item} {unit && <span className="text-[10px] ml-1 opacity-75">{unit}</span>}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
   );
 };
-
